@@ -55,52 +55,61 @@ jobs:
           name: dcism-drive-dist
           path: ./deploy-package
 
-      - name: Deploy via SSH
+      - name: Prepare Zip Package (Runner-Side Build)
+        run: |
+          cd deploy-package
+          # Install only production dependencies in the runner (which has internet access)
+          npm ci --omit=dev
+          zip -r ../deploy.zip dist/ server/ package.json node_modules/ .env.example
+
+      - name: Upload Package via SCP
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          password: ${{ secrets.DEPLOY_PASSWORD }}
+          key: ${{ secrets.DEPLOY_KEY }}
+          port: ${{ secrets.DEPLOY_PORT || 22 }}
+          source: "deploy.zip"
+          target: "${{ secrets.DEPLOY_PATH || '/opt/dcism-drive' }}"
+
+      - name: Extract & Restart via SSH
         uses: appleboy/ssh-action@v1
         with:
           host: ${{ secrets.DEPLOY_HOST }}
           username: ${{ secrets.DEPLOY_USER }}
+          password: ${{ secrets.DEPLOY_PASSWORD }}
           key: ${{ secrets.DEPLOY_KEY }}
           port: ${{ secrets.DEPLOY_PORT || 22 }}
           script: |
             set -e
-
             DEPLOY_PATH="${{ secrets.DEPLOY_PATH || '/opt/dcism-drive' }}"
-            echo "🚀 Deploying DCISM Drive to $DEPLOY_PATH..."
 
-            # Ensure deploy directory exists
+            # Ensure directory exists and navigate
             mkdir -p "$DEPLOY_PATH"
             cd "$DEPLOY_PATH"
 
-            # Pull latest changes
-            if [ -d ".git" ]; then
-              echo "📥 Pulling latest changes..."
-              git fetch origin
-              git reset --hard origin/$(git rev-parse --abbrev-ref HEAD)
-            else
-              echo "📥 Cloning repository..."
-              git clone ${{ github.server_url }}/${{ github.repository }}.git .
+            # Extract uploaded package overwriting existing files
+            unzip -o deploy.zip
+            rm -f deploy.zip
+
+            # Ensure environment file exists
+            if [ ! -f ".env" ]; then
+              cp .env.example .env
+              echo "⚠️ Created default .env from .env.example. Please update server port config if necessary."
             fi
 
-            # Install production dependencies
-            echo "📦 Installing production dependencies..."
-            npm ci --production
-
-            # Build frontend
-            echo "🔨 Building Vite frontend..."
-            npm run build
-
-            # Restart server using PM2 (or systemd fallback)
+            # Restart application process
             if command -v pm2 &> /dev/null; then
-              echo "🔄 Restarting server with PM2..."
-              pm2 restart dcism-drive 2>/dev/null || pm2 start server/index.js --name dcism-drive
+              echo "🔄 Restarting application with PM2..."
+              pm2 restart dcism-drive 2>/dev/null || pm2 start server/index.js --name dcism-drive --node-args="--experimental-modules"
               pm2 save
             elif systemctl is-active --quiet dcism-drive; then
-              echo "🔄 Restarting server with systemd..."
+              echo "🔄 Restarting application with systemd..."
               sudo systemctl restart dcism-drive
             else
-              echo "⚠️  No process manager found. Please start the server manually."
-              echo "    Run: node server/index.js"
+              echo "⚠️ No process manager found. Starting server manually in background..."
+              nohup node server/index.js > server.log 2>&1 &
             fi
 
-            echo "✅ Deployment complete!"
+            echo "✅ Deployment completed successfully!"
