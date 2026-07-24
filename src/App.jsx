@@ -158,7 +158,7 @@ export default function App() {
     if (!homeDir) return;
     try {
       const res = await axios.get('/api/files/list', { params: { path: homeDir } });
-      const dirs = (res.data.files || []).filter((f) => f.type === 'd');
+      const dirs = (res.data.files || []).filter((f) => f.type === 'd' && f.name !== '.trash' && !f.name.startsWith('.'));
       setRootFolders(dirs);
     } catch (err) {
       // Ignore background tree errors
@@ -500,6 +500,13 @@ export default function App() {
 
   // Filter items based on activeNav & searchQuery
   const filteredItems = items.filter((item) => {
+    // If we are NOT in the trash view, do not display the .trash folder or any hidden dotfiles
+    if (activeNav !== 'trash') {
+      if (item.name === '.trash' || item.name.startsWith('.')) {
+        return false;
+      }
+    }
+    
     if (searchQuery.trim()) {
       return item.name.toLowerCase().includes(searchQuery.toLowerCase());
     }
