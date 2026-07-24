@@ -8,7 +8,11 @@ import {
   FileVideo,
   File,
   Folder,
-  Database
+  Database,
+  Coffee,
+  Network,
+  Presentation,
+  Terminal
 } from 'lucide-react';
 
 export function getFileDetails(fileName, isDir) {
@@ -28,7 +32,7 @@ export function getFileDetails(fileName, isDir) {
     case 'pdf':
       return {
         icon: FileText,
-        color: 'text-red-400',
+        color: 'text-red-500',
         bgColor: 'bg-red-500/10',
         badgeColor: 'bg-red-500/20 text-red-300 border-red-500/30',
         typeLabel: 'PDF Document'
@@ -48,17 +52,85 @@ export function getFileDetails(fileName, isDir) {
         typeLabel: 'Image'
       };
 
+    case 'pkt':
+      return {
+        icon: Network,
+        color: 'text-orange-400',
+        bgColor: 'bg-orange-500/10',
+        badgeColor: 'bg-orange-500/20 text-orange-300 border-orange-500/30',
+        typeLabel: 'Packet Tracer'
+      };
+
+    case 'java':
+    case 'class':
+      return {
+        icon: Coffee,
+        color: 'text-amber-500',
+        bgColor: 'bg-amber-500/10',
+        badgeColor: 'bg-amber-500/20 text-amber-300 border-amber-500/30',
+        typeLabel: 'Java Program'
+      };
+
+    case 'py':
+      return {
+        icon: FileCode,
+        color: 'text-yellow-400',
+        bgColor: 'bg-yellow-500/10',
+        badgeColor: 'bg-yellow-500/20 text-yellow-300 border-yellow-500/30',
+        typeLabel: 'Python Script'
+      };
+
+    case 'sh':
+    case 'bash':
+      return {
+        icon: Terminal,
+        color: 'text-lime-400',
+        bgColor: 'bg-lime-500/10',
+        badgeColor: 'bg-lime-500/20 text-lime-300 border-lime-500/30',
+        typeLabel: 'Shell Script'
+      };
+
+    case 'ppt':
+    case 'pptx':
+      return {
+        icon: Presentation,
+        color: 'text-orange-500',
+        bgColor: 'bg-orange-500/10',
+        badgeColor: 'bg-orange-500/20 text-orange-300 border-orange-500/30',
+        typeLabel: 'Presentation'
+      };
+
+    case 'doc':
+    case 'docx':
+      return {
+        icon: FileText,
+        color: 'text-blue-500',
+        bgColor: 'bg-blue-500/10',
+        badgeColor: 'bg-blue-500/20 text-blue-300 border-blue-500/30',
+        typeLabel: 'Word Document'
+      };
+
+    case 'xls':
+    case 'xlsx':
+      return {
+        icon: FileSpreadsheet,
+        color: 'text-emerald-500',
+        bgColor: 'bg-emerald-500/10',
+        badgeColor: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
+        typeLabel: 'Excel Sheet'
+      };
+
     case 'js':
     case 'jsx':
     case 'ts':
     case 'tsx':
-    case 'py':
-    case 'java':
     case 'cpp':
     case 'c':
+    case 'h':
     case 'html':
     case 'css':
     case 'json':
+    case 'php':
       return {
         icon: FileCode,
         color: 'text-cyan-400',
@@ -80,8 +152,6 @@ export function getFileDetails(fileName, isDir) {
         typeLabel: 'Archive'
       };
 
-    case 'doc':
-    case 'docx':
     case 'txt':
     case 'md':
       return {
@@ -92,15 +162,13 @@ export function getFileDetails(fileName, isDir) {
         typeLabel: 'Text Document'
       };
 
-    case 'xls':
-    case 'xlsx':
     case 'csv':
       return {
         icon: FileSpreadsheet,
-        color: 'text-green-400',
-        bgColor: 'bg-green-500/10',
-        badgeColor: 'bg-green-500/20 text-green-300 border-green-500/30',
-        typeLabel: 'Spreadsheet'
+        color: 'text-teal-400',
+        bgColor: 'bg-teal-500/10',
+        badgeColor: 'bg-teal-500/20 text-teal-300 border-teal-500/30',
+        typeLabel: 'CSV Dataset'
       };
 
     case 'sql':

@@ -43,28 +43,28 @@ export default function NewFolderModal({ isOpen, onClose, onCreate }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md animate-fade-in"
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-md glass-modal rounded-2xl p-6 border border-slate-700/80 shadow-2xl"
+        className="relative w-full max-w-md glass-modal rounded-2xl p-6 border border-border shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between pb-4 border-b border-slate-700/50">
+        <div className="flex items-center justify-between pb-4 border-b border-border">
           <div className="flex items-center gap-2.5">
             <div className="p-2 bg-amber-500/10 text-amber-400 rounded-xl border border-amber-500/20">
               <FolderPlus className="w-5 h-5" />
             </div>
-            <h3 className="text-lg font-bold text-slate-100">Create New Folder</h3>
+            <h3 className="text-lg font-bold text-foreground">Create New Folder</h3>
           </div>
-          <button onClick={onClose} className="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition">
+          <button onClick={onClose} className="p-1 text-muted-foreground hover:text-foreground rounded-lg hover:bg-muted transition">
             <X className="w-5 h-5" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">
+            <label className="block text-xs font-semibold text-foreground/80 uppercase tracking-wider mb-1">
               Folder Name
             </label>
             <input
@@ -74,7 +74,7 @@ export default function NewFolderModal({ isOpen, onClose, onCreate }) {
               value={folderName}
               onChange={(e) => setFolderName(e.target.value)}
               placeholder="e.g. CS102_Assignments"
-              className="w-full px-3 py-2.5 bg-slate-900/90 border border-slate-700 rounded-xl text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30 text-sm transition"
+              className="w-full px-3 py-2.5 bg-card border border-border rounded-xl text-foreground placeholder-muted-foreground focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30 text-sm transition"
             />
           </div>
 
@@ -82,7 +82,7 @@ export default function NewFolderModal({ isOpen, onClose, onCreate }) {
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold transition cursor-pointer"
+              className="px-4 py-2 bg-muted hover:bg-muted text-foreground/80 rounded-xl text-xs font-semibold transition cursor-pointer"
             >
               Cancel
             </button>

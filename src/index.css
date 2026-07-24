@@ -74,6 +74,8 @@
     --muted-foreground: 215 16% 47%;
     --accent: 210 40% 93%;
     --accent-foreground: 221 83% 25%;
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 210 40% 98%;
     --border: 214 32% 90%;
     --input: 214 32% 90%;
     --ring: 221 83% 43%;
@@ -100,6 +102,8 @@
     --muted-foreground: 215 20% 65%;
     --accent: 222 25% 15%;
     --accent-foreground: 210 40% 98%;
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 210 40% 98%;
     --border: 222 25% 15%;
     --input: 222 25% 15%;
     --ring: 217 91% 58%;
@@ -121,7 +125,9 @@
   }
 }
 
-/* Custom Scrollbar */
+/* ==============================
+   Custom Scrollbar
+   ============================== */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -140,7 +146,9 @@
   background: hsl(var(--primary) / 0.6);
 }
 
-/* Theme-adaptive Glassmorphic Utilities */
+/* ==============================
+   Glassmorphic Utilities (Theme-Aware)
+   ============================== */
 .glass-panel {
   background: var(--panel-bg);
   backdrop-filter: blur(16px);
@@ -159,13 +167,15 @@
   background: var(--card-bg);
   backdrop-filter: blur(12px);
   border: 1px solid var(--panel-border);
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .glass-card:hover {
   background: var(--card-hover-bg);
   border-color: hsl(var(--primary) / 0.5);
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.2), 0 8px 10px -6px hsl(var(--primary) / 0.15);
+  box-shadow:
+    0 10px 25px -5px rgba(0, 0, 0, 0.15),
+    0 8px 10px -6px hsl(var(--primary) / 0.12);
   transform: translateY(-2px);
 }
 
@@ -175,7 +185,9 @@
   box-shadow: 0 0 15px hsl(var(--primary) / 0.25) !important;
 }
 
-/* Primary Drive Action Button */
+/* ==============================
+   Primary Drive Action Button
+   ============================== */
 .btn-drive-primary {
   background: hsl(var(--primary));
   color: hsl(var(--primary-foreground));
@@ -190,7 +202,11 @@
   transform: translateY(-1px);
 }
 
-/* Dropzone pulse animation */
+/* ==============================
+   Animations
+   ============================== */
+
+/* Dropzone pulse */
 @keyframes pulse-border {
   0%, 100% { border-color: hsl(var(--primary) / 0.8); }
   50% { border-color: hsl(var(--secondary) / 0.5); }
@@ -201,15 +217,46 @@
   background: hsl(var(--primary) / 0.08) !important;
 }
 
-/* Keyframes */
+/* Fade In */
 @keyframes fade-in {
   from { opacity: 0; }
   to { opacity: 1; }
 }
 
+/* Slide Up (for floating bars) */
 @keyframes slide-up {
   from { transform: translate(-50%, 12px); opacity: 0; }
   to { transform: translate(-50%, 0); opacity: 1; }
+}
+
+/* Shimmer effect for loading states */
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+/* Gradient shift for landing page background */
+@keyframes gradient-shift {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+
+/* Floating glow animation */
+@keyframes float-glow {
+  0%, 100% { transform: translateY(0px) scale(1); opacity: 0.15; }
+  50% { transform: translateY(-20px) scale(1.05); opacity: 0.25; }
+}
+
+/* Subtle pulse */
+@keyframes subtle-pulse {
+  0%, 100% { opacity: 0.6; }
+  50% { opacity: 1; }
+}
+
+/* Upload Bar Indeterminate */
+@keyframes indeterminate {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(200%); }
 }
 
 .animate-fade-in {
@@ -220,12 +267,165 @@
   animation: slide-up 0.3s ease-out forwards;
 }
 
-/* Upload Bar Indeterminate Animation */
-@keyframes indeterminate {
-  0% { transform: translateX(-100%); }
-  100% { transform: translateX(200%); }
+.animate-shimmer {
+  background: linear-gradient(90deg, transparent 25%, hsl(var(--primary) / 0.08) 50%, transparent 75%);
+  background-size: 200% 100%;
+  animation: shimmer 2s infinite;
+}
+
+.animate-gradient-shift {
+  background-size: 200% 200%;
+  animation: gradient-shift 8s ease infinite;
+}
+
+.animate-float-glow {
+  animation: float-glow 6s ease-in-out infinite;
 }
 
 .upload-bar-indeterminate {
   animation: indeterminate 1.5s infinite ease-in-out;
+}
+
+/* ==============================
+   Theme-aware utility classes
+   ============================== */
+
+/* Input field styling */
+.input-field {
+  width: 100%;
+  padding: 0.625rem 0.75rem;
+  background-color: hsl(var(--card));
+  border: 1px solid hsl(var(--border));
+  border-radius: 0.75rem;
+  color: hsl(var(--foreground));
+  font-size: 0.875rem;
+  transition: all 0.2s ease;
+}
+
+.input-field::placeholder {
+  color: hsl(var(--muted-foreground));
+}
+
+.input-field:focus {
+  outline: none;
+  border-color: hsl(var(--primary));
+  box-shadow: 0 0 0 3px hsl(var(--primary) / 0.15);
+}
+
+/* Subtle divider */
+.divider {
+  border-top: 1px solid hsl(var(--border));
+}
+
+/* Context menu item */
+.ctx-menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.75rem;
+  color: hsl(var(--foreground));
+  border-radius: 0.5rem;
+  transition: background-color 0.15s ease;
+  cursor: pointer;
+}
+
+.ctx-menu-item:hover {
+  background-color: hsl(var(--primary) / 0.15);
+}
+
+.ctx-menu-danger {
+  color: hsl(var(--destructive));
+}
+
+.ctx-menu-danger:hover {
+  background-color: hsl(var(--destructive) / 0.1);
+}
+
+/* ==============================
+   Toast Progress Animation
+   ============================== */
+@keyframes toast-progress {
+  from { width: 100%; }
+  to { width: 0%; }
+}
+
+/* ==============================
+   Focus Visible Accessibility
+   ============================== */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible {
+  outline: 2px solid hsl(var(--primary));
+  outline-offset: 2px;
+  border-radius: 0.5rem;
+}
+
+/* ==============================
+   Active Scale Feedback
+   ============================== */
+.active-scale:active {
+  transform: scale(0.97);
+  transition: transform 0.1s ease;
+}
+
+/* ==============================
+   Skeleton Loading Pulse
+   ============================== */
+@keyframes skeleton-shimmer {
+  0% { opacity: 0.4; }
+  50% { opacity: 0.8; }
+  100% { opacity: 0.4; }
+}
+
+.skeleton-pulse {
+  animation: skeleton-shimmer 1.8s ease-in-out infinite;
+}
+
+/* ==============================
+   ShadCN & Aceternity UI Aesthetics
+   ============================== */
+.glow-beam {
+  position: relative;
+  overflow: hidden;
+}
+
+.glow-beam::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.05),
+    transparent
+  );
+  transition: 0.5s;
+}
+
+.glow-beam:hover::before {
+  left: 100%;
+}
+
+/* Thin modern scrollbars matching ShadCN dark/light mode */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: hsl(var(--border));
+  border-radius: 99px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: hsl(var(--primary) / 0.5);
 }

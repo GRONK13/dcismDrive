@@ -12,43 +12,86 @@ class SFTPManager {
     this.sessionConfig = null;
     this.isConnected = false;
     this.userHomePath = '';
+    this.storageCache = {
+      usedBytes: null,
+      timestamp: 0
+    };
+    this.connectPromise = null;
   }
 
   async connect(config) {
-    try {
-      if (this.client) {
-        try { await this.client.end(); } catch (e) {}
-      }
-      this.client = new SftpClient();
-      
-      const sftpOptions = {
-        host: config.host || process.env.DEFAULT_SFTP_HOST || 'data.dcism.org',
-        port: parseInt(config.port || process.env.DEFAULT_SFTP_PORT || 22074),
-        username: config.username || process.env.DEFAULT_SFTP_USER || '',
-        password: config.password || process.env.DEFAULT_SFTP_PASS || '',
-        readyTimeout: 20000
-      };
-
-      await this.client.connect(sftpOptions);
-      this.isConnected = true;
-      this.sessionConfig = sftpOptions;
-
-      // Normalize user home path to /data/users/<username> for clean UI
-      this.userHomePath = `/data/users/${sftpOptions.username}`;
-
-      return {
-        success: true,
-        message: `Successfully connected to ${sftpOptions.host}`,
-        initialPath: this.userHomePath,
-        userHomePath: this.userHomePath
-      };
-    } catch (err) {
-      this.isConnected = false;
-      throw new Error(`SFTP Authentication Failed: ${err.message}`);
+    if (this.connectPromise) {
+      return this.connectPromise;
     }
+
+    this.connectPromise = (async () => {
+      try {
+        if (this.client) {
+          try { await this.client.end(); } catch (e) {}
+        }
+        this.client = new SftpClient();
+        
+        const sftpOptions = {
+          host: config.host || process.env.DEFAULT_SFTP_HOST || 'data.dcism.org',
+          port: parseInt(config.port || process.env.DEFAULT_SFTP_PORT || 22074),
+          username: config.username || process.env.DEFAULT_SFTP_USER || '',
+          password: config.password || process.env.DEFAULT_SFTP_PASS || '',
+          readyTimeout: 20000
+        };
+
+        await this.client.connect(sftpOptions);
+        
+        // Increase max listeners to prevent memory leak warning during concurrent operations
+        if (this.client.setMaxListeners) {
+          this.client.setMaxListeners(100);
+        }
+        if (this.client.client && this.client.client.setMaxListeners) {
+          this.client.client.setMaxListeners(100);
+        }
+
+        this.isConnected = true;
+        this.sessionConfig = sftpOptions;
+
+        // Normalize user home path to /data/users/<username> for clean UI
+        this.userHomePath = `/data/users/${sftpOptions.username}`;
+
+        // Reset cache on connect
+        this.clearStorageCache();
+
+        // Auto-create .trash folder on connect
+        try {
+          const trashPath = path.posix.join(this.userHomePath, '.trash');
+          const hasTrash = await this.client.exists(trashPath);
+          if (!hasTrash) {
+            await this.client.mkdir(trashPath, true);
+          }
+        } catch (trashErr) {
+          console.error('[SFTP Trash Auto-Create Warning]:', trashErr.message);
+        }
+
+        return {
+          success: true,
+          message: `Successfully connected to ${sftpOptions.host}`,
+          initialPath: this.userHomePath,
+          userHomePath: this.userHomePath
+        };
+      } catch (err) {
+        this.isConnected = false;
+        throw new Error(`SFTP Authentication Failed: ${err.message}`);
+      } finally {
+        this.connectPromise = null;
+      }
+    })();
+
+    return this.connectPromise;
   }
 
   async ensureConnection() {
+    if (this.connectPromise) {
+      await this.connectPromise;
+      return;
+    }
+
     if (!this.isConnected || !this.client) {
       if (this.sessionConfig) {
         console.log('[SFTP Manager] Re-establishing idle connection...');
@@ -66,6 +109,7 @@ class SFTPManager {
     }
     this.isConnected = false;
     this.sessionConfig = null;
+    this.clearStorageCache();
     return { success: true };
   }
 
@@ -74,7 +118,16 @@ class SFTPManager {
     const cleanPath = this.enforceStudentSandbox(remotePath);
 
     try {
-      const list = await this.client.list(cleanPath);
+      let list = await this.client.list(cleanPath);
+
+      // Filter out hidden files (starting with '.') and '.trash' from My Drive
+      // but list contents fully when inside the '.trash' directory itself.
+      const isInsideTrash = cleanPath.includes('/.trash');
+      list = list.filter(item => {
+        if (isInsideTrash) return true;
+        return !item.name.startsWith('.');
+      });
+
       return list.map(item => ({
         name: item.name,
         type: item.type === 'd' ? 'd' : (item.type === 'l' ? 'l' : '-'),
@@ -87,7 +140,14 @@ class SFTPManager {
       if (err.message.includes('No SFTP') || err.message.includes('closed') || err.message.includes('Not connected')) {
         this.isConnected = false;
         await this.ensureConnection();
-        const list = await this.client.list(cleanPath);
+        let list = await this.client.list(cleanPath);
+        
+        const isInsideTrash = cleanPath.includes('/.trash');
+        list = list.filter(item => {
+          if (isInsideTrash) return true;
+          return !item.name.startsWith('.');
+        });
+
         return list.map(item => ({
           name: item.name,
           type: item.type === 'd' ? 'd' : (item.type === 'l' ? 'l' : '-'),
@@ -106,10 +166,11 @@ class SFTPManager {
     const cleanPath = this.enforceStudentSandbox(remotePath);
 
     await this.client.fastPut(localFilePath, cleanPath);
+    this.clearStorageCache();
     return { success: true, path: cleanPath };
   }
 
-  async download(remotePath, res) {
+  async download(remotePath, res, inline = false) {
     await this.ensureConnection();
     const cleanPath = this.enforceStudentSandbox(remotePath);
 
@@ -124,7 +185,19 @@ class SFTPManager {
     }
 
     const stream = this.client.createReadStream(cleanPath);
-    res.setHeader('Content-Disposition', `attachment; filename="${path.basename(cleanPath)}"`);
+    const disposition = inline ? 'inline' : 'attachment';
+    res.setHeader('Content-Disposition', `${disposition}; filename="${path.basename(cleanPath)}"`);
+    
+    // Set appropriate content type if displaying inline
+    if (inline) {
+      const ext = path.extname(cleanPath).toLowerCase();
+      if (ext === '.pdf') {
+        res.setHeader('Content-Type', 'application/pdf');
+      } else if (ext === '.txt' || ext === '.md') {
+        res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      }
+    }
+    
     stream.pipe(res);
   }
 
@@ -234,38 +307,195 @@ class SFTPManager {
     const cleanPath = this.enforceStudentSandbox(remotePath);
 
     await this.client.mkdir(cleanPath, true);
+    this.clearStorageCache();
     return { success: true, path: cleanPath };
   }
 
-  async delete(remotePath, isDir = false) {
+  async delete(remotePath, isDir = false, permanent = false) {
     await this.ensureConnection();
     const cleanPath = this.enforceStudentSandbox(remotePath);
+    const trashPath = path.posix.join(this.userHomePath, '.trash');
 
-    if (isDir) {
-      await this.client.rmdir(cleanPath, true);
+    const isAlreadyInTrash = cleanPath.includes('/.trash');
+
+    if (permanent || isAlreadyInTrash) {
+      // Permanent deletion
+      if (isDir) {
+        await this.client.rmdir(cleanPath, true);
+      } else {
+        await this.client.delete(cleanPath);
+      }
+      this.clearStorageCache();
+      return { success: true, permanent: true };
     } else {
-      await this.client.delete(cleanPath);
+      // Move to Trash bin (Soft Delete)
+      try {
+        const hasTrash = await this.client.exists(trashPath);
+        if (!hasTrash) {
+          await this.client.mkdir(trashPath, true);
+        }
+      } catch (err) {
+        try { await this.client.mkdir(trashPath, true); } catch (e) {}
+      }
+
+      const itemName = path.posix.basename(cleanPath);
+      let targetPath = path.posix.join(trashPath, itemName);
+
+      // Naming collision check in Trash
+      try {
+        const targetExists = await this.client.exists(targetPath);
+        if (targetExists) {
+          targetPath = path.posix.join(trashPath, `${Date.now()}-${itemName}`);
+        }
+      } catch (err) {}
+
+      await this.client.rename(cleanPath, targetPath);
+      this.clearStorageCache();
+      return { success: true, permanent: false };
     }
-    return { success: true };
   }
 
-  async bulkDelete(items) {
+  async bulkDelete(items, permanent = false) {
     await this.ensureConnection();
     const results = [];
     for (const item of items) {
       const cleanPath = this.enforceStudentSandbox(item.path);
       try {
-        if (item.type === 'd') {
-          await this.client.rmdir(cleanPath, true);
-        } else {
-          await this.client.delete(cleanPath);
-        }
-        results.push({ path: cleanPath, success: true });
+        const res = await this.delete(cleanPath, item.type === 'd', permanent);
+        results.push({ path: cleanPath, success: true, permanent: res.permanent });
       } catch (err) {
         results.push({ path: cleanPath, success: false, error: err.message });
       }
     }
+    this.clearStorageCache();
     return { success: true, results };
+  }
+
+  async restore(remotePath) {
+    await this.ensureConnection();
+    const cleanPath = this.enforceStudentSandbox(remotePath);
+
+    if (!cleanPath.includes('/.trash')) {
+      throw new Error('Item is not currently inside the Trash folder.');
+    }
+
+    let itemName = path.posix.basename(cleanPath);
+    // Remove timestamp prefix if it matches [timestamp]-
+    const match = itemName.match(/^\d+-(.+)$/);
+    if (match) {
+      itemName = match[1];
+    }
+
+    const restorePath = path.posix.join(this.userHomePath, itemName);
+    let targetPath = restorePath;
+
+    try {
+      const targetExists = await this.client.exists(targetPath);
+      if (targetExists) {
+        targetPath = path.posix.join(this.userHomePath, `${Date.now()}-${itemName}`);
+      }
+    } catch (err) {}
+
+    await this.client.rename(cleanPath, targetPath);
+    this.clearStorageCache();
+    return { success: true, restoredTo: targetPath };
+  }
+
+  async emptyTrash() {
+    await this.ensureConnection();
+    const trashPath = path.posix.join(this.userHomePath, '.trash');
+
+    try {
+      const exists = await this.client.exists(trashPath);
+      if (exists) {
+        await this.client.rmdir(trashPath, true);
+      }
+      await this.client.mkdir(trashPath, true);
+    } catch (err) {
+      console.error('[Empty Trash Error]:', err.message);
+      // Fallback: list and delete individual items
+      try {
+        const list = await this.client.list(trashPath);
+        for (const item of list) {
+          const itemPath = path.posix.join(trashPath, item.name);
+          if (item.type === 'd') {
+            await this.client.rmdir(itemPath, true);
+          } else {
+            await this.client.delete(itemPath);
+          }
+        }
+      } catch (innerErr) {
+        throw new Error(`Failed to empty trash: ${innerErr.message}`);
+      }
+    }
+
+    this.clearStorageCache();
+    return { success: true };
+  }
+
+  clearStorageCache() {
+    this.storageCache = {
+      usedBytes: null,
+      timestamp: 0
+    };
+  }
+
+  async getSandboxUsage() {
+    await this.ensureConnection();
+
+    // Cache valid for 60 seconds
+    const now = Date.now();
+    if (this.storageCache.usedBytes !== null && (now - this.storageCache.timestamp < 60000)) {
+      return this.storageCache.usedBytes;
+    }
+
+    let totalSize = 0;
+    const stack = [this.userHomePath];
+
+    try {
+      while (stack.length > 0) {
+        const currentDir = stack.pop();
+
+        try {
+          // Safe connection check before each read operation
+          await this.ensureConnection();
+          if (!this.client) {
+            throw new Error('SFTP client disconnected during storage scan');
+          }
+
+          const list = await this.client.list(currentDir);
+          for (const item of list) {
+            // Skip giant dependency and VCS folders to avoid connection limits and timeouts
+            if (
+              item.name === 'node_modules' || 
+              item.name === '.git' || 
+              item.name === '.venv' || 
+              item.name === '.next' ||
+              item.name === 'bower_components'
+            ) {
+              continue;
+            }
+
+            const fullPath = path.posix.join(currentDir, item.name);
+            if (item.type === 'd') {
+              stack.push(fullPath);
+            } else {
+              totalSize += item.size || 0;
+            }
+          }
+        } catch (dirErr) {
+          console.error(`[SFTP Storage Scan Warning] failed to scan ${currentDir}:`, dirErr.message);
+        }
+      }
+    } catch (err) {
+      console.error('[SFTP Storage Scan Failed]:', err.message);
+    }
+
+    this.storageCache = {
+      usedBytes: totalSize,
+      timestamp: now
+    };
+    return totalSize;
   }
 
   async rename(oldPath, newPath) {
@@ -274,6 +504,7 @@ class SFTPManager {
     const cleanNew = this.enforceStudentSandbox(newPath);
 
     await this.client.rename(cleanOld, cleanNew);
+    this.clearStorageCache();
     return { success: true };
   }
 

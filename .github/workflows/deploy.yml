@@ -1,0 +1,106 @@
+name: Build & Deploy DCISM Drive
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+env:
+  NODE_VERSION: '20'
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build Vite frontend
+        run: npm run build
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dcism-drive-dist
+          path: |
+            dist/
+            server/
+            package.json
+            package-lock.json
+            .env.example
+          retention-days: 14
+
+  deploy:
+    name: Deploy to Server
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+
+    steps:
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: dcism-drive-dist
+          path: ./deploy-package
+
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_KEY }}
+          port: ${{ secrets.DEPLOY_PORT || 22 }}
+          script: |
+            set -e
+
+            DEPLOY_PATH="${{ secrets.DEPLOY_PATH || '/opt/dcism-drive' }}"
+            echo "🚀 Deploying DCISM Drive to $DEPLOY_PATH..."
+
+            # Ensure deploy directory exists
+            mkdir -p "$DEPLOY_PATH"
+            cd "$DEPLOY_PATH"
+
+            # Pull latest changes
+            if [ -d ".git" ]; then
+              echo "📥 Pulling latest changes..."
+              git fetch origin
+              git reset --hard origin/$(git rev-parse --abbrev-ref HEAD)
+            else
+              echo "📥 Cloning repository..."
+              git clone ${{ github.server_url }}/${{ github.repository }}.git .
+            fi
+
+            # Install production dependencies
+            echo "📦 Installing production dependencies..."
+            npm ci --production
+
+            # Build frontend
+            echo "🔨 Building Vite frontend..."
+            npm run build
+
+            # Restart server using PM2 (or systemd fallback)
+            if command -v pm2 &> /dev/null; then
+              echo "🔄 Restarting server with PM2..."
+              pm2 restart dcism-drive 2>/dev/null || pm2 start server/index.js --name dcism-drive
+              pm2 save
+            elif systemctl is-active --quiet dcism-drive; then
+              echo "🔄 Restarting server with systemd..."
+              sudo systemctl restart dcism-drive
+            else
+              echo "⚠️  No process manager found. Please start the server manually."
+              echo "    Run: node server/index.js"
+            fi
+
+            echo "✅ Deployment complete!"

@@ -14,7 +14,11 @@ import RenameModal from './components/RenameModal';
 import FileDetailsModal from './components/FileDetailsModal';
 import LandingPage from './components/LandingPage';
 import SelectionBar from './components/SelectionBar';
-import { Upload, FolderPlus, RefreshCw, FolderOpen } from 'lucide-react';
+import LoadingSkeleton from './components/LoadingSkeleton';
+import BackgroundBeams from './components/BackgroundBeams';
+import { useToast } from './components/Toast';
+import { useConfirm } from './components/ConfirmModal';
+import { Upload, FolderPlus, RefreshCw, FolderOpen, Trash2 } from 'lucide-react';
 
 export default function App() {
   const [currentPath, setCurrentPath] = useState('');
@@ -27,6 +31,9 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState('grid');
   const [activeNav, setActiveNav] = useState('drive');
+
+  // Storage usage state
+  const [storageData, setStorageData] = useState(null);
 
   // Multi-select state
   const [selectedPaths, setSelectedPaths] = useState(new Set());
@@ -57,10 +64,78 @@ export default function App() {
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const dragCounter = useRef(0);
   const fileInputRef = useRef(null);
+  const headerRef = useRef(null);
+
+  // Custom toast & confirm hooks
+  const toast = useToast();
+  const confirm = useConfirm();
 
   useEffect(() => {
     checkStatus();
   }, []);
+
+  // Fetch Storage space details
+  const fetchStorageUsage = async () => {
+    try {
+      const res = await axios.get('/api/storage/usage');
+      setStorageData(res.data);
+    } catch (err) {
+      console.error('[Storage Usage Fetch Error]:', err.message);
+    }
+  };
+
+  // Sync directory folder lists when switching tabs
+  useEffect(() => {
+    if (!connectionStatus.isConnected || !userHomePath) return;
+
+    if (activeNav === 'trash') {
+      loadDirectory(`${userHomePath}/.trash`);
+    } else {
+      loadDirectory(currentPath || userHomePath);
+    }
+  }, [activeNav, userHomePath, connectionStatus.isConnected]);
+
+  // Global keyboard shortcuts
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      // Ctrl+K / Cmd+K → Focus search
+      if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+        e.preventDefault();
+        headerRef.current?.focusSearch();
+      }
+
+      // Escape → Clear selection or close modals
+      if (e.key === 'Escape') {
+        if (selectedPaths.size > 0) {
+          setSelectedPaths(new Set());
+        }
+      }
+
+      // Ctrl+A / Cmd+A → Select all (only when not in an input)
+      if ((e.ctrlKey || e.metaKey) && e.key === 'a') {
+        const tag = document.activeElement?.tagName?.toLowerCase();
+        if (tag !== 'input' && tag !== 'textarea') {
+          e.preventDefault();
+          if (connectionStatus.isConnected && items.length > 0) {
+            const allPaths = items.map((i) => i.path);
+            setSelectedPaths(new Set(allPaths));
+          }
+        }
+      }
+
+      // Delete key → Bulk delete (only when items selected and not in input)
+      if (e.key === 'Delete' && selectedPaths.size > 0) {
+        const tag = document.activeElement?.tagName?.toLowerCase();
+        if (tag !== 'input' && tag !== 'textarea') {
+          e.preventDefault();
+          handleBulkDelete();
+        }
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [selectedPaths, items, connectionStatus.isConnected]);
 
   const checkStatus = async () => {
     try {
@@ -72,6 +147,7 @@ export default function App() {
       if (statusRes.data.isConnected) {
         loadDirectory(statusRes.data.userHomePath);
         fetchRootFolders(statusRes.data.userHomePath);
+        fetchStorageUsage();
       }
     } catch (err) {
       // Server starting up
@@ -120,6 +196,7 @@ export default function App() {
     });
     await loadDirectory(initialPath);
     await fetchRootFolders(initialPath);
+    await fetchStorageUsage();
     return res.data;
   };
 
@@ -132,7 +209,9 @@ export default function App() {
     setCurrentPath('');
     setSearchQuery('');
     setActiveNav('drive');
+    setStorageData(null);
     setSelectedPaths(new Set());
+    toast.info('Signed out successfully');
   };
 
   const handleNavigatePath = useCallback((newPath) => {
@@ -174,21 +253,82 @@ export default function App() {
     setSelectedPaths(new Set());
   };
 
+  const handleRestore = async (item) => {
+    try {
+      await axios.post('/api/files/restore', { path: item.path });
+      toast.success(`"${item.name}" restored successfully`);
+      loadDirectory(currentPath);
+      fetchStorageUsage();
+    } catch (err) {
+      toast.error(`Failed to restore item: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
+  const handleBulkRestore = async () => {
+    if (selectedPaths.size === 0) return;
+    const count = selectedPaths.size;
+    const itemsList = items.filter((i) => selectedPaths.has(i.path));
+    
+    toast.info(`Restoring ${count} item${count > 1 ? 's' : ''}...`);
+    try {
+      for (const item of itemsList) {
+        await axios.post('/api/files/restore', { path: item.path });
+      }
+      toast.success(`${count} item${count > 1 ? 's' : ''} restored successfully`);
+      setSelectedPaths(new Set());
+      loadDirectory(currentPath);
+      fetchStorageUsage();
+    } catch (err) {
+      toast.error(`Failed to restore items: ${err.message}`);
+    }
+  };
+
+  const handleEmptyTrash = async () => {
+    const confirmed = await confirm({
+      title: 'Empty Trash Bin',
+      message: 'Are you sure you want to permanently delete all items inside the Trash? This action is permanent and cannot be undone.',
+      confirmText: 'Empty Trash',
+      destructive: true
+    });
+    if (confirmed) {
+      try {
+        toast.info('Purging trash bin...');
+        await axios.post('/api/files/empty-trash');
+        toast.success('Trash emptied');
+        loadDirectory(currentPath);
+        fetchStorageUsage();
+      } catch (err) {
+        toast.error(`Failed to empty trash: ${err.response?.data?.error || err.message}`);
+      }
+    }
+  };
+
   const handleBulkDelete = async () => {
     if (selectedPaths.size === 0) return;
     const count = selectedPaths.size;
-    if (window.confirm(`Are you sure you want to delete ${count} selected item${count > 1 ? 's' : ''}? This cannot be undone.`)) {
+    const isTrash = items.some((i) => selectedPaths.has(i.path) && i.path.includes('/.trash'));
+
+    const confirmed = await confirm({
+      title: isTrash ? 'Delete Selected Permanently' : 'Move Selected to Trash',
+      message: isTrash
+        ? `Are you sure you want to permanently delete ${count} selected item${count > 1 ? 's' : ''}? This action cannot be undone.`
+        : `Are you sure you want to move ${count} selected item${count > 1 ? 's' : ''} to the Trash?`,
+      confirmText: isTrash ? 'Delete Permanently' : 'Move to Trash',
+      destructive: true
+    });
+
+    if (confirmed) {
       const selectedItemsList = items
         .filter((i) => selectedPaths.has(i.path))
         .map((i) => ({ path: i.path, type: i.type }));
       try {
-        await axios.post('/api/files/bulk-delete', { items: selectedItemsList });
+        await axios.post('/api/files/bulk-delete', { items: selectedItemsList, permanent: isTrash });
+        toast.success(isTrash ? `${count} items permanently deleted` : `${count} items moved to Trash`);
+        setSelectedPaths(new Set());
         loadDirectory(currentPath);
-        if (currentPath === userHomePath) {
-          fetchRootFolders(userHomePath);
-        }
+        fetchStorageUsage();
       } catch (err) {
-        alert(`Failed to delete selected items: ${err.response?.data?.error || err.message}`);
+        toast.error(`Failed to delete selected items: ${err.response?.data?.error || err.message}`);
       }
     }
   };
@@ -200,6 +340,7 @@ export default function App() {
       .map((i) => ({ path: i.path, name: i.name, type: i.type }));
 
     try {
+      toast.info('Preparing download...');
       const response = await axios.post('/api/files/bulk-download', { items: selectedItemsList }, { responseType: 'blob' });
       const url = window.URL.createObjectURL(new Blob([response.data]));
       const link = document.createElement('a');
@@ -208,8 +349,9 @@ export default function App() {
       document.body.appendChild(link);
       link.click();
       link.remove();
+      toast.success('Download started');
     } catch (err) {
-      alert(`Bulk download failed: ${err.message}`);
+      toast.error(`Bulk download failed: ${err.message}`);
     }
   };
 
@@ -260,7 +402,10 @@ export default function App() {
       }
     }
 
+    const successCount = fileList.length;
+    toast.success(`${successCount} file${successCount > 1 ? 's' : ''} uploaded successfully`);
     loadDirectory(currentPath);
+    fetchStorageUsage();
 
     setTimeout(() => {
       setUploadQueue((prev) => prev.filter((q) => q.status !== 'success'));
@@ -271,12 +416,14 @@ export default function App() {
     const targetPath = `${currentPath}/${folderName}`;
     try {
       await axios.post('/api/files/mkdir', { path: targetPath });
+      toast.success(`Folder "${folderName}" created`);
       loadDirectory(currentPath);
+      fetchStorageUsage();
       if (currentPath === userHomePath) {
         fetchRootFolders(userHomePath);
       }
     } catch (err) {
-      alert(`Failed to create folder: ${err.response?.data?.error || err.message}`);
+      toast.error(`Failed to create folder: ${err.response?.data?.error || err.message}`);
     }
   };
 
@@ -285,27 +432,38 @@ export default function App() {
     const newPath = `${parentDir}/${newName}`;
     try {
       await axios.post('/api/files/rename', { oldPath: item.path, newPath });
+      toast.success(`Renamed to "${newName}"`);
       loadDirectory(currentPath);
+      fetchStorageUsage();
       if (currentPath === userHomePath) {
         fetchRootFolders(userHomePath);
       }
     } catch (err) {
-      alert(`Failed to rename: ${err.response?.data?.error || err.message}`);
+      toast.error(`Failed to rename: ${err.response?.data?.error || err.message}`);
     }
   };
 
   const handleDelete = async (item) => {
-    if (window.confirm(`Are you sure you want to delete "${item.name}"? This cannot be undone.`)) {
+    const isTrash = item.path.includes('/.trash');
+    const confirmed = await confirm({
+      title: isTrash ? `Permanently delete "${item.name}"?` : `Move "${item.name}" to Trash?`,
+      message: isTrash
+        ? `This will permanently delete "${item.name}" from the school server. This cannot be undone.`
+        : `"${item.name}" will be moved to the Trash folder. You can restore it later.`,
+      confirmText: isTrash ? 'Delete Permanently' : 'Move to Trash',
+      destructive: true
+    });
+
+    if (confirmed) {
       try {
         await axios.delete('/api/files/delete', {
-          data: { path: item.path, isDir: item.type === 'd' }
+          data: { path: item.path, isDir: item.type === 'd', permanent: isTrash }
         });
+        toast.success(isTrash ? `"${item.name}" permanently deleted` : `"${item.name}" moved to Trash`);
         loadDirectory(currentPath);
-        if (currentPath === userHomePath) {
-          fetchRootFolders(userHomePath);
-        }
+        fetchStorageUsage();
       } catch (err) {
-        alert(`Failed to delete: ${err.response?.data?.error || err.message}`);
+        toast.error(`Failed to delete: ${err.response?.data?.error || err.message}`);
       }
     }
   };
@@ -348,10 +506,6 @@ export default function App() {
     if (activeNav === 'starred') {
       return starredItems.includes(item.path);
     }
-    if (activeNav === 'recent') {
-      const twoDaysAgo = Date.now() - 86400000 * 2;
-      return item.modifyTime >= twoDaysAgo;
-    }
     return true;
   });
 
@@ -364,8 +518,15 @@ export default function App() {
 
   // If user is not logged in, display Landing Page
   if (!connectionStatus.isConnected) {
-    return <LandingPage onLogin={handleLogin} />;
+    return (
+      <div className="relative min-h-screen overflow-hidden">
+        <BackgroundBeams />
+        <LandingPage onLogin={handleLogin} />
+      </div>
+    );
   }
+
+  const isTrashView = activeNav === 'trash';
 
   const sharedViewProps = {
     items: sortedItems,
@@ -374,16 +535,21 @@ export default function App() {
     onDownloadFile: handleDownload,
     onRenameItem: (item) => setRenameItem(item),
     onDeleteItem: handleDelete,
+    onRestoreItem: handleRestore,
     starredItems,
     onToggleStar: handleToggleStar,
     onShowDetails: (item) => setDetailsItem(item),
     selectedPaths,
     onToggleSelect: handleToggleSelect,
-    onSelectAll: handleSelectAll
+    onSelectAll: handleSelectAll,
+    onUpload: () => fileInputRef.current?.click(),
+    onNewFolder: () => setIsNewFolderOpen(true)
   };
 
   return (
-    <div className="h-screen w-screen overflow-hidden bg-background text-foreground flex flex-col font-sans selection:bg-primary selection:text-primary-foreground">
+    <div className="h-screen w-screen overflow-hidden bg-background text-foreground flex flex-col font-sans selection:bg-primary selection:text-primary-foreground relative">
+      <BackgroundBeams />
+      
       <input
         type="file"
         multiple
@@ -396,6 +562,7 @@ export default function App() {
       />
 
       <Header
+        ref={headerRef}
         searchQuery={searchQuery}
         setSearchQuery={setSearchQuery}
         viewMode={viewMode}
@@ -407,7 +574,7 @@ export default function App() {
         onToggleMobileMenu={() => setMobileOpen(!mobileOpen)}
       />
 
-      <div className="flex flex-1 h-[calc(100vh-4rem)] overflow-hidden">
+      <div className="flex flex-1 h-[calc(100vh-4rem)] overflow-hidden relative z-10">
         <Sidebar
           activeNav={activeNav}
           setActiveNav={setActiveNav}
@@ -416,6 +583,7 @@ export default function App() {
           onOpenNewFolder={() => setIsNewFolderOpen(true)}
           onTriggerFileUpload={() => fileInputRef.current?.click()}
           connectionStatus={connectionStatus}
+          storageData={storageData}
           rootFolders={rootFolders}
           currentPath={currentPath}
           mobileOpen={mobileOpen}
@@ -441,7 +609,7 @@ export default function App() {
           )}
 
           {/* Top Bar: Breadcrumb & Quick Actions */}
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 relative z-10">
             <Breadcrumb
               currentPath={currentPath}
               userHomePath={userHomePath}
@@ -449,26 +617,38 @@ export default function App() {
             />
 
             <div className="flex items-center gap-2 shrink-0">
-              <button
-                onClick={() => setIsNewFolderOpen(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-card hover:bg-muted border border-border rounded-xl text-xs font-semibold text-foreground transition cursor-pointer"
-              >
-                <FolderPlus className="w-3.5 h-3.5 text-amber-500" />
-                <span>New Folder</span>
-              </button>
-              <button
-                onClick={() => fileInputRef.current?.click()}
-                className="flex items-center gap-1.5 px-3.5 py-1.5 btn-drive-primary rounded-xl text-xs font-bold transition cursor-pointer"
-              >
-                <Upload className="w-3.5 h-3.5" />
-                <span>Upload</span>
-              </button>
+              {isTrashView ? (
+                <button
+                  onClick={handleEmptyTrash}
+                  className="flex items-center gap-1.5 px-3.5 py-1.5 bg-red-500 hover:bg-red-600 text-white rounded-xl text-xs font-bold transition cursor-pointer active-scale shadow-lg shadow-red-500/25"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Empty Trash</span>
+                </button>
+              ) : (
+                <>
+                  <button
+                    onClick={() => setIsNewFolderOpen(true)}
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-card hover:bg-muted border border-border rounded-xl text-xs font-semibold text-foreground transition cursor-pointer active-scale"
+                  >
+                    <FolderPlus className="w-3.5 h-3.5 text-amber-500" />
+                    <span>New Folder</span>
+                  </button>
+                  <button
+                    onClick={() => fileInputRef.current?.click()}
+                    className="flex items-center gap-1.5 px-3.5 py-1.5 btn-drive-primary rounded-xl text-xs font-bold transition cursor-pointer active-scale"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Upload</span>
+                  </button>
+                </>
+              )}
             </div>
           </div>
 
           {/* File Count Summary & Selection Controls */}
           {!loading && !error && sortedItems.length > 0 && (
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <div className="flex items-center justify-between text-xs text-muted-foreground relative z-10">
               <div className="flex items-center gap-2">
                 <FolderOpen className="w-3.5 h-3.5 text-primary" />
                 <span>
@@ -487,27 +667,26 @@ export default function App() {
           )}
 
           {/* Main Content */}
-          {loading ? (
-            <div className="py-24 flex flex-col items-center justify-center gap-3 text-muted-foreground animate-fade-in">
-              <RefreshCw className="w-8 h-8 text-primary animate-spin" />
-              <p className="text-sm font-medium">Fetching directory contents from school SFTP...</p>
-            </div>
-          ) : error ? (
-            <div className="py-16 text-center glass-card rounded-2xl border border-red-500/30 p-6 max-w-lg mx-auto space-y-3 animate-fade-in">
-              <h3 className="text-base font-bold text-red-400">SFTP Connection Error</h3>
-              <p className="text-xs text-muted-foreground">{error}</p>
-              <button
-                onClick={() => setIsLoginOpen(true)}
-                className="px-4 py-2 btn-drive-primary rounded-xl text-xs font-semibold cursor-pointer"
-              >
-                Re-authenticate Session
-              </button>
-            </div>
-          ) : viewMode === 'grid' ? (
-            <FileGrid {...sharedViewProps} />
-          ) : (
-            <FileList {...sharedViewProps} />
-          )}
+          <div className="relative z-10">
+            {loading ? (
+              <LoadingSkeleton />
+            ) : error ? (
+              <div className="py-16 text-center glass-card rounded-2xl border border-red-500/30 p-6 max-w-lg mx-auto space-y-3 animate-fade-in">
+                <h3 className="text-base font-bold text-red-400">SFTP Connection Error</h3>
+                <p className="text-xs text-muted-foreground">{error}</p>
+                <button
+                  onClick={() => setIsLoginOpen(true)}
+                  className="px-4 py-2 btn-drive-primary rounded-xl text-xs font-semibold cursor-pointer"
+                >
+                  Re-authenticate Session
+                </button>
+              </div>
+            ) : viewMode === 'grid' ? (
+              <FileGrid {...sharedViewProps} />
+            ) : (
+              <FileList {...sharedViewProps} />
+            )}
+          </div>
         </main>
       </div>
 
@@ -517,6 +696,8 @@ export default function App() {
         onClearSelection={handleClearSelection}
         onBulkDownload={handleBulkDownload}
         onBulkDelete={handleBulkDelete}
+        onBulkRestore={handleBulkRestore}
+        isTrashView={isTrashView}
       />
 
       {/* Modals */}

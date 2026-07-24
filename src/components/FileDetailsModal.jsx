@@ -21,32 +21,32 @@ export default function FileDetailsModal({ item, onClose }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md animate-fade-in"
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-md glass-modal rounded-2xl p-6 border border-slate-700/80 shadow-2xl space-y-4"
+        className="relative w-full max-w-md glass-modal rounded-2xl p-6 border border-border shadow-2xl space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between pb-4 border-b border-slate-700/50">
+        <div className="flex items-center justify-between pb-4 border-b border-border">
           <div className="flex items-center gap-2.5">
             <div className="p-2 bg-purple-500/10 text-purple-400 rounded-xl border border-purple-500/20">
               <Info className="w-5 h-5" />
             </div>
-            <h3 className="text-lg font-bold text-slate-100">Item Properties</h3>
+            <h3 className="text-lg font-bold text-foreground">Item Properties</h3>
           </div>
-          <button onClick={onClose} className="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition">
+          <button onClick={onClose} className="p-1 text-muted-foreground hover:text-foreground rounded-lg hover:bg-muted transition">
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Icon & Name Header */}
-        <div className="flex items-center gap-3.5 p-3 glass-card rounded-xl border border-slate-800">
+        <div className="flex items-center gap-3.5 p-3 glass-card rounded-xl border border-border">
           <div className={`p-3 rounded-xl ${fileInfo.bgColor}`}>
             <Icon className={`w-6 h-6 ${fileInfo.color}`} />
           </div>
           <div className="min-w-0">
-            <h4 className="text-sm font-semibold text-slate-100 truncate" title={item.name}>
+            <h4 className="text-sm font-semibold text-foreground truncate" title={item.name}>
               {item.name}
             </h4>
             <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${fileInfo.badgeColor}`}>
@@ -56,44 +56,44 @@ export default function FileDetailsModal({ item, onClose }) {
         </div>
 
         {/* Property List */}
-        <div className="space-y-2.5 text-xs text-slate-300">
-          <div className="flex items-center justify-between p-2.5 bg-slate-900/60 rounded-xl">
-            <span className="text-slate-400 flex items-center gap-2 shrink-0">
+        <div className="space-y-2.5 text-xs text-foreground/80">
+          <div className="flex items-center justify-between p-2.5 bg-card rounded-xl">
+            <span className="text-muted-foreground flex items-center gap-2 shrink-0">
               <HardDrive className="w-3.5 h-3.5 text-blue-400" />
               Remote Path
             </span>
-            <span className="font-mono text-slate-200 truncate max-w-[220px] ml-3" title={item.path}>
+            <span className="font-mono text-foreground truncate max-w-[220px] ml-3" title={item.path}>
               {item.path}
             </span>
           </div>
 
-          <div className="flex items-center justify-between p-2.5 bg-slate-900/60 rounded-xl">
-            <span className="text-slate-400 flex items-center gap-2">
+          <div className="flex items-center justify-between p-2.5 bg-card rounded-xl">
+            <span className="text-muted-foreground flex items-center gap-2">
               <FileText className="w-3.5 h-3.5 text-emerald-400" />
               File Size
             </span>
-            <span className="font-mono text-slate-200">
+            <span className="font-mono text-foreground">
               {isDir ? 'Directory' : formatBytes(item.size)}
             </span>
           </div>
 
-          <div className="flex items-center justify-between p-2.5 bg-slate-900/60 rounded-xl">
-            <span className="text-slate-400 flex items-center gap-2">
+          <div className="flex items-center justify-between p-2.5 bg-card rounded-xl">
+            <span className="text-muted-foreground flex items-center gap-2">
               <Clock className="w-3.5 h-3.5 text-purple-400" />
               Last Modified
             </span>
-            <span className="text-slate-200">
+            <span className="text-foreground">
               {formatDate(item.modifyTime)}
             </span>
           </div>
 
           {item.rights && (
-            <div className="flex items-center justify-between p-2.5 bg-slate-900/60 rounded-xl">
-              <span className="text-slate-400 flex items-center gap-2">
+            <div className="flex items-center justify-between p-2.5 bg-card rounded-xl">
+              <span className="text-muted-foreground flex items-center gap-2">
                 <Shield className="w-3.5 h-3.5 text-amber-400" />
                 Permissions
               </span>
-              <span className="font-mono text-slate-200">
+              <span className="font-mono text-foreground">
                 User: {item.rights.user} | Group: {item.rights.group}
               </span>
             </div>
@@ -103,7 +103,7 @@ export default function FileDetailsModal({ item, onClose }) {
         <div className="flex justify-end pt-2">
           <button
             onClick={onClose}
-            className="w-full py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-semibold transition cursor-pointer"
+            className="w-full py-2 bg-muted hover:bg-muted text-foreground rounded-xl text-xs font-semibold transition cursor-pointer"
           >
             Close
           </button>

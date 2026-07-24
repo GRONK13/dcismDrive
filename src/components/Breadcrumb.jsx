@@ -14,13 +14,13 @@ export default function Breadcrumb({ currentPath, userHomePath, onNavigate }) {
   const parts = subPath.split('/').filter(Boolean);
 
   return (
-    <div className="flex items-center gap-1.5 py-2 px-3 bg-slate-900/60 border border-slate-800/80 rounded-xl overflow-x-auto text-sm">
+    <div className="flex items-center gap-1.5 py-2 px-3 bg-card border border-border rounded-xl overflow-x-auto text-sm">
       {/* Root "My Drive" button -> always navigates to student's user home directory */}
       <button
         onClick={() => onNavigate(homePath)}
-        className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-slate-200 hover:text-white hover:bg-slate-800 transition font-semibold cursor-pointer shrink-0"
+        className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-foreground hover:text-foreground hover:bg-muted transition font-semibold cursor-pointer shrink-0"
       >
-        <HardDrive className="w-4 h-4 text-[hsl(156,65%,40%)]" />
+        <HardDrive className="w-4 h-4 text-primary" />
         <span>My Drive</span>
       </button>
 
@@ -30,16 +30,16 @@ export default function Breadcrumb({ currentPath, userHomePath, onNavigate }) {
 
         return (
           <React.Fragment key={pathUpTo}>
-            <ChevronRight className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+            <ChevronRight className="w-3.5 h-3.5 text-muted-foreground/60 shrink-0" />
             <button
               onClick={() => onNavigate(pathUpTo)}
               className={`flex items-center gap-1.5 px-2 py-1 rounded-lg font-medium transition cursor-pointer whitespace-nowrap shrink-0 ${
                 isLast
-                  ? 'bg-[hsl(156,65%,40%)]/20 text-[hsl(156,65%,40%)] font-semibold border border-[hsl(156,65%,40%)]/30'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                  ? 'bg-primary/20 text-primary font-semibold border border-primary/30'
+                  : 'text-foreground/80 hover:text-foreground hover:bg-muted'
               }`}
             >
-              <Folder className="w-3.5 h-3.5 text-[hsl(44,90%,50%)]" />
+              <Folder className="w-3.5 h-3.5 text-secondary" />
               <span>{segment}</span>
             </button>
           </React.Fragment>

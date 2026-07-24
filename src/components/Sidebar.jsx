@@ -6,13 +6,14 @@ import {
   HardDrive,
   Clock,
   Star,
-  Database,
   ChevronRight,
   ChevronDown,
   Folder,
   X,
-  Server
+  Server,
+  Trash2
 } from 'lucide-react';
+import StorageGauge from './StorageGauge';
 
 export default function Sidebar({
   activeNav,
@@ -22,6 +23,7 @@ export default function Sidebar({
   onOpenNewFolder,
   onTriggerFileUpload,
   connectionStatus,
+  storageData,
   rootFolders = [],
   currentPath = '',
   mobileOpen = false,
@@ -67,7 +69,7 @@ export default function Sidebar({
         <div className="relative" ref={newMenuRef}>
           <button
             onClick={() => setShowNewMenu(!showNewMenu)}
-            className="w-full py-3 px-4 btn-drive-primary rounded-2xl font-bold flex items-center justify-center gap-2 transition duration-200 cursor-pointer shadow-lg shadow-primary/25"
+            className="w-full py-3 px-4 btn-drive-primary rounded-2xl font-bold flex items-center justify-center gap-2 transition duration-200 cursor-pointer shadow-lg shadow-primary/25 active-scale"
           >
             <Plus className="w-5 h-5 stroke-[3]" />
             <span>New Action</span>
@@ -168,20 +170,6 @@ export default function Sidebar({
             )}
           </div>
 
-          <button
-            onClick={() => {
-              setActiveNav('recent');
-              onCloseMobile();
-            }}
-            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer ${
-              activeNav === 'recent'
-                ? 'bg-primary/15 text-primary border border-primary/30 font-bold'
-                : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-            }`}
-          >
-            <Clock className="w-4 h-4 text-purple-500" />
-            <span>Recent Files</span>
-          </button>
 
           <button
             onClick={() => {
@@ -197,28 +185,26 @@ export default function Sidebar({
             <Star className="w-4 h-4 text-amber-500" />
             <span>Starred</span>
           </button>
+
+          <button
+            onClick={() => {
+              setActiveNav('trash');
+              onCloseMobile();
+            }}
+            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer ${
+              activeNav === 'trash'
+                ? 'bg-red-500/15 text-red-500 border border-red-500/30 font-bold'
+                : 'text-muted-foreground hover:bg-red-500/10 hover:text-red-400'
+            }`}
+          >
+            <Trash2 className="w-4 h-4 text-red-400" />
+            <span>Trash</span>
+          </button>
         </nav>
       </div>
 
       {/* Storage Gauge Widget */}
-      <div className="p-4 glass-card rounded-2xl border border-border space-y-3">
-        <div className="flex items-center justify-between text-xs">
-          <div className="flex items-center gap-2 text-foreground font-semibold">
-            <Database className="w-4 h-4 text-primary" />
-            <span>SFTP Storage</span>
-          </div>
-          <span className="text-[11px] text-primary font-bold">2.4 GB / 10 GB</span>
-        </div>
-
-        <div className="w-full h-2 bg-muted rounded-full overflow-hidden border border-border/40">
-          <div className="w-[24%] h-full bg-gradient-to-r from-emerald-500 to-amber-400 rounded-full" />
-        </div>
-
-        <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-          <span className="font-mono font-medium text-foreground">{username}</span>
-          <span className="text-[10px] text-muted-foreground/80">{host}</span>
-        </div>
-      </div>
+      <StorageGauge storageData={storageData} username={username} host={host} />
     </div>
   );
 
