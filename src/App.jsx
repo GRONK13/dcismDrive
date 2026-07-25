@@ -70,19 +70,101 @@ export default function App() {
   const toast = useToast();
   const confirm = useConfirm();
 
-  useEffect(() => {
-    checkStatus();
-  }, []);
-
   // Fetch Storage space details
-  const fetchStorageUsage = async () => {
+  const fetchStorageUsage = useCallback(async () => {
     try {
       const res = await axios.get('/api/storage/usage');
       setStorageData(res.data);
     } catch (err) {
       console.error('[Storage Usage Fetch Error]:', err.message);
     }
-  };
+  }, []);
+
+  const fetchRootFolders = useCallback(async (homeDir) => {
+    if (!homeDir) return;
+    try {
+      const res = await axios.get('/api/files/list', { params: { path: homeDir } });
+      const dirs = (res.data.files || []).filter((f) => f.type === 'd' && f.name !== '.trash' && !f.name.startsWith('.'));
+      setRootFolders(dirs);
+    } catch (err) {
+      // Ignore background tree errors
+    }
+  }, []);
+
+  const loadDirectory = useCallback(async (targetPath = null) => {
+    setLoading(true);
+    setError(null);
+    setSelectedPaths(new Set());
+    try {
+      const filesRes = await axios.get('/api/files/list', {
+        params: targetPath ? { path: targetPath } : {}
+      });
+      setItems(filesRes.data.files || []);
+      const newPath = filesRes.data.currentPath || targetPath || userHomePath;
+      setCurrentPath(newPath);
+      if (filesRes.data.userHomePath) {
+        setUserHomePath(filesRes.data.userHomePath);
+      }
+    } catch (err) {
+      setError(err.response?.data?.error || err.message);
+    } finally {
+      setLoading(false);
+    }
+  }, [userHomePath]);
+
+  const handleDisconnect = useCallback(async (isAutomatic = false) => {
+    try {
+      await axios.post('/api/disconnect');
+    } catch (err) {}
+    setConnectionStatus({ isConnected: false, sessionConfig: null });
+    setItems([]);
+    setCurrentPath('');
+    setSearchQuery('');
+    setActiveNav('drive');
+    setStorageData(null);
+    setSelectedPaths(new Set());
+    
+    if (isAutomatic) {
+      toast.warn('Logged out automatically due to inactivity.');
+    } else {
+      toast.info('Signed out successfully');
+    }
+  }, [toast]);
+
+  const handleLogin = useCallback(async (credentials) => {
+    const res = await axios.post('/api/connect', credentials);
+    const initialPath = res.data.initialPath || `/data/users/${credentials.username}`;
+    setUserHomePath(initialPath);
+    setConnectionStatus({
+      isConnected: true,
+      sessionConfig: { username: credentials.username, host: 'data.dcism.org' }
+    });
+    await loadDirectory(initialPath);
+    await fetchRootFolders(initialPath);
+    await fetchStorageUsage();
+    return res.data;
+  }, [loadDirectory, fetchRootFolders, fetchStorageUsage]);
+
+  const checkStatus = useCallback(async () => {
+    try {
+      const statusRes = await axios.get('/api/status');
+      setConnectionStatus(statusRes.data);
+      if (statusRes.data.userHomePath) {
+        setUserHomePath(statusRes.data.userHomePath);
+      }
+      if (statusRes.data.isConnected) {
+        loadDirectory(statusRes.data.userHomePath);
+        fetchRootFolders(statusRes.data.userHomePath);
+        fetchStorageUsage();
+      }
+    } catch (err) {
+      // Server starting up
+    }
+  }, [loadDirectory, fetchRootFolders, fetchStorageUsage]);
+
+  useEffect(() => {
+    checkStatus();
+  }, [checkStatus]);
 
   // Sync directory folder lists when switching tabs
   useEffect(() => {
@@ -93,7 +175,7 @@ export default function App() {
     } else {
       loadDirectory(currentPath || userHomePath);
     }
-  }, [activeNav, userHomePath, connectionStatus.isConnected]);
+  }, [activeNav, userHomePath, connectionStatus.isConnected, currentPath, loadDirectory]);
 
   // Global keyboard shortcuts
   useEffect(() => {
@@ -169,88 +251,6 @@ export default function App() {
       });
     };
   }, [connectionStatus.isConnected, handleDisconnect]);
-
-  const checkStatus = async () => {
-    try {
-      const statusRes = await axios.get('/api/status');
-      setConnectionStatus(statusRes.data);
-      if (statusRes.data.userHomePath) {
-        setUserHomePath(statusRes.data.userHomePath);
-      }
-      if (statusRes.data.isConnected) {
-        loadDirectory(statusRes.data.userHomePath);
-        fetchRootFolders(statusRes.data.userHomePath);
-        fetchStorageUsage();
-      }
-    } catch (err) {
-      // Server starting up
-    }
-  };
-
-  const fetchRootFolders = async (homeDir) => {
-    if (!homeDir) return;
-    try {
-      const res = await axios.get('/api/files/list', { params: { path: homeDir } });
-      const dirs = (res.data.files || []).filter((f) => f.type === 'd' && f.name !== '.trash' && !f.name.startsWith('.'));
-      setRootFolders(dirs);
-    } catch (err) {
-      // Ignore background tree errors
-    }
-  };
-
-  const loadDirectory = useCallback(async (targetPath = null) => {
-    setLoading(true);
-    setError(null);
-    setSelectedPaths(new Set());
-    try {
-      const filesRes = await axios.get('/api/files/list', {
-        params: targetPath ? { path: targetPath } : {}
-      });
-      setItems(filesRes.data.files || []);
-      const newPath = filesRes.data.currentPath || targetPath || userHomePath;
-      setCurrentPath(newPath);
-      if (filesRes.data.userHomePath) {
-        setUserHomePath(filesRes.data.userHomePath);
-      }
-    } catch (err) {
-      setError(err.response?.data?.error || err.message);
-    } finally {
-      setLoading(false);
-    }
-  }, [userHomePath]);
-
-  const handleLogin = async (credentials) => {
-    const res = await axios.post('/api/connect', credentials);
-    const initialPath = res.data.initialPath || `/data/users/${credentials.username}`;
-    setUserHomePath(initialPath);
-    setConnectionStatus({
-      isConnected: true,
-      sessionConfig: { username: credentials.username, host: 'data.dcism.org' }
-    });
-    await loadDirectory(initialPath);
-    await fetchRootFolders(initialPath);
-    await fetchStorageUsage();
-    return res.data;
-  };
-
-  const handleDisconnect = useCallback(async (isAutomatic = false) => {
-    try {
-      await axios.post('/api/disconnect');
-    } catch (err) {}
-    setConnectionStatus({ isConnected: false, sessionConfig: null });
-    setItems([]);
-    setCurrentPath('');
-    setSearchQuery('');
-    setActiveNav('drive');
-    setStorageData(null);
-    setSelectedPaths(new Set());
-    
-    if (isAutomatic) {
-      toast.warn('Logged out automatically due to inactivity.');
-    } else {
-      toast.info('Signed out successfully');
-    }
-  }, [toast]);
 
   const handleNavigatePath = useCallback((newPath) => {
     setActiveNav('drive');
