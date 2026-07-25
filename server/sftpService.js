@@ -17,6 +17,39 @@ class SFTPManager {
       timestamp: 0
     };
     this.connectPromise = null;
+    this.lastRequestTime = 0;
+    this.idleCheckInterval = null;
+  }
+
+  updateActivity() {
+    this.lastRequestTime = Date.now();
+  }
+
+  startIdleChecker() {
+    this.stopIdleChecker();
+    
+    // Check every 30 seconds for idle connections
+    this.idleCheckInterval = setInterval(async () => {
+      if (!this.isConnected) {
+        this.stopIdleChecker();
+        return;
+      }
+      
+      const idleTime = Date.now() - this.lastRequestTime;
+      const maxIdle = 15 * 60 * 1000; // 15 minutes
+      
+      if (idleTime > maxIdle) {
+        console.log(`[SFTP Manager] Idle connection closed automatically after ${Math.round(idleTime / 1000)}s of inactivity.`);
+        await this.disconnect();
+      }
+    }, 30000);
+  }
+
+  stopIdleChecker() {
+    if (this.idleCheckInterval) {
+      clearInterval(this.idleCheckInterval);
+      this.idleCheckInterval = null;
+    }
   }
 
   async connect(config) {
@@ -51,6 +84,8 @@ class SFTPManager {
 
         this.isConnected = true;
         this.sessionConfig = sftpOptions;
+        this.updateActivity();
+        this.startIdleChecker();
 
         // Normalize user home path to /data/users/<username> for clean UI
         this.userHomePath = `/data/users/${sftpOptions.username}`;
@@ -87,6 +122,8 @@ class SFTPManager {
   }
 
   async ensureConnection() {
+    this.updateActivity();
+
     if (this.connectPromise) {
       await this.connectPromise;
       return;
@@ -103,6 +140,7 @@ class SFTPManager {
   }
 
   async disconnect() {
+    this.stopIdleChecker();
     if (this.client) {
       try { await this.client.end(); } catch (e) {}
       this.client = null;

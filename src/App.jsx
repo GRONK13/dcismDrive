@@ -137,6 +137,39 @@ export default function App() {
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [selectedPaths, items, connectionStatus.isConnected]);
 
+  // Inactivity auto-logout timer (15 minutes)
+  useEffect(() => {
+    if (!connectionStatus.isConnected) return;
+
+    let timeoutId;
+    const INACTIVITY_TIMEOUT = 15 * 60 * 1000; // 15 minutes
+
+    const resetTimer = () => {
+      if (timeoutId) clearTimeout(timeoutId);
+      timeoutId = setTimeout(() => {
+        handleDisconnect(true);
+      }, INACTIVITY_TIMEOUT);
+    };
+
+    // User interaction events to monitor
+    const events = ['mousemove', 'mousedown', 'keypress', 'scroll', 'touchstart'];
+    
+    // Register events
+    events.forEach((event) => {
+      document.addEventListener(event, resetTimer);
+    });
+
+    // Start timer
+    resetTimer();
+
+    return () => {
+      if (timeoutId) clearTimeout(timeoutId);
+      events.forEach((event) => {
+        document.removeEventListener(event, resetTimer);
+      });
+    };
+  }, [connectionStatus.isConnected, handleDisconnect]);
+
   const checkStatus = async () => {
     try {
       const statusRes = await axios.get('/api/status');
@@ -200,7 +233,7 @@ export default function App() {
     return res.data;
   };
 
-  const handleDisconnect = async () => {
+  const handleDisconnect = useCallback(async (isAutomatic = false) => {
     try {
       await axios.post('/api/disconnect');
     } catch (err) {}
@@ -211,8 +244,13 @@ export default function App() {
     setActiveNav('drive');
     setStorageData(null);
     setSelectedPaths(new Set());
-    toast.info('Signed out successfully');
-  };
+    
+    if (isAutomatic) {
+      toast.warn('Logged out automatically due to inactivity.');
+    } else {
+      toast.info('Signed out successfully');
+    }
+  }, [toast]);
 
   const handleNavigatePath = useCallback((newPath) => {
     setActiveNav('drive');
