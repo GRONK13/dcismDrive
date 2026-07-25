@@ -224,7 +224,7 @@ export default function App() {
     if (!connectionStatus.isConnected) return;
 
     let timeoutId;
-    const INACTIVITY_TIMEOUT = 15 * 60 * 1000; // 15 minutes
+    const INACTIVITY_TIMEOUT = 5 * 60 * 1000; // 5 minutes
 
     const resetTimer = () => {
       if (timeoutId) clearTimeout(timeoutId);

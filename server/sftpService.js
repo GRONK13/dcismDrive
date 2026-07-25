@@ -36,7 +36,7 @@ class SFTPManager {
       }
       
       const idleTime = Date.now() - this.lastRequestTime;
-      const maxIdle = 15 * 60 * 1000; // 15 minutes
+      const maxIdle = 5 * 60 * 1000; // 5 minutes
       
       if (idleTime > maxIdle) {
         console.log(`[SFTP Manager] Idle connection closed automatically after ${Math.round(idleTime / 1000)}s of inactivity.`);
