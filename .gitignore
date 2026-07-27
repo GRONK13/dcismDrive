@@ -30,3 +30,6 @@ tmp_uploads/
 *.njsproj
 *.sln
 *.sw?
+
+# Local sandbox storage
+tmp_sftp_storage/

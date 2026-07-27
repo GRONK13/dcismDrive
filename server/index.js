@@ -39,6 +39,55 @@ if (!fs.existsSync(tmpDir)) {
   fs.mkdirSync(tmpDir, { recursive: true });
 }
 
+import net from 'net';
+
+// Diagnostics endpoint to debug environment and active SSH tunnel status
+app.get('/api/diagnose', async (req, res) => {
+  const diagnostics = {
+    timestamp: new Date().toISOString(),
+    env: {
+      NODE_ENV: process.env.NODE_ENV,
+      DEFAULT_SFTP_HOST: process.env.DEFAULT_SFTP_HOST,
+      DEFAULT_SFTP_PORT: process.env.DEFAULT_SFTP_PORT,
+      PORT: process.env.PORT
+    },
+    localTunnelCheck: null,
+    configuredHostCheck: null
+  };
+
+  const checkPort = (port, host) => {
+    return new Promise((resolve) => {
+      const socket = new net.Socket();
+      socket.setTimeout(2000);
+
+      socket.on('connect', () => {
+        socket.destroy();
+        resolve({ open: true, status: 'CONNECTED', message: `TCP connection to ${host}:${port} succeeded` });
+      });
+
+      socket.on('timeout', () => {
+        socket.destroy();
+        resolve({ open: false, status: 'TIMEOUT', message: `TCP connection to ${host}:${port} timed out after 2000ms` });
+      });
+
+      socket.on('error', (err) => {
+        socket.destroy();
+        resolve({ open: false, status: 'ERROR', message: `TCP connection to ${host}:${port} failed: ${err.message}` });
+      });
+
+      socket.connect(port, host);
+    });
+  };
+
+  diagnostics.localTunnelCheck = await checkPort(22074, '127.0.0.1');
+  diagnostics.configuredHostCheck = await checkPort(
+    parseInt(process.env.DEFAULT_SFTP_PORT || 22074),
+    process.env.DEFAULT_SFTP_HOST || 'data.dcism.org'
+  );
+
+  res.json(diagnostics);
+});
+
 // Status endpoint — Returns status strictly for current user's session
 app.get('/api/status', (req, res) => {
   const manager = getSFTPManager(req.sessionID);
@@ -77,7 +126,10 @@ app.post('/api/connect', async (req, res) => {
     req.session.username = username;
     req.session.userHomePath = manager.userHomePath;
 
-    res.json(result);
+    req.session.save((err) => {
+      if (err) console.error('[Session Save Error]:', err);
+      res.json(result);
+    });
   } catch (err) {
     console.error('[API Error /connect]:', err.stack || err.message);
     res.status(400).json({ error: err.message });

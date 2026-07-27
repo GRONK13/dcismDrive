@@ -236,3 +236,38 @@ export function formatDate(timestamp) {
     minute: '2-digit'
   });
 }
+
+export function formatAuthError(error) {
+  if (!error) return 'Unable to sign in. Please try again.';
+  const msg = (typeof error === 'string' ? error : error.message || error.error || '').toLowerCase();
+
+  if (
+    msg.includes('handshake') ||
+    msg.includes('timed out') ||
+    msg.includes('readytimeout')
+  ) {
+    return 'Connection timed out while connecting to data.dcism.org:22074. Please verify your campus Wi-Fi or network connection and try again.';
+  }
+
+  if (
+    msg.includes('authentication failed') ||
+    msg.includes('all configured authentication methods failed') ||
+    msg.includes('access denied') ||
+    msg.includes('invalid credentials') ||
+    msg.includes('bad password') ||
+    msg.includes('400')
+  ) {
+    return 'Invalid student ID or password. Please check your credentials and try again.';
+  }
+
+  if (
+    msg.includes('econnrefused') ||
+    msg.includes('etimedout') ||
+    msg.includes('host unreachable') ||
+    msg.includes('disconnected')
+  ) {
+    return 'Unable to connect to the DCISM school server (data.dcism.org). Please verify your campus network connection.';
+  }
+
+  return 'Sign in failed. Please verify your student ID and password.';
+}

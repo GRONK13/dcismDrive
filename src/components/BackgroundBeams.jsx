@@ -4,97 +4,98 @@ export default function BackgroundBeams() {
   const canvasRef = useRef(null);
 
   useEffect(() => {
-    if (!canvasRef.current) return;
-    const canvas = canvasRef.current;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    try {
+      if (!canvasRef.current) return;
+      const canvas = canvasRef.current;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
 
-    let animationFrameId;
-    let width = (canvas.width = window.innerWidth);
-    let height = (canvas.height = window.innerHeight);
+      let animationFrameId;
+      let width = (canvas.width = window.innerWidth || document.documentElement.clientWidth || 360);
+      let height = (canvas.height = window.innerHeight || document.documentElement.clientHeight || 640);
 
-    const handleResize = () => {
-      width = canvas.width = window.innerWidth;
-      height = canvas.height = window.innerHeight;
-    };
+      const handleResize = () => {
+        try {
+          width = canvas.width = window.innerWidth || document.documentElement.clientWidth || 360;
+          height = canvas.height = window.innerHeight || document.documentElement.clientHeight || 640;
+        } catch (e) {}
+      };
 
-    window.addEventListener("resize", handleResize);
+      window.addEventListener("resize", handleResize);
 
-    // Beams parameters
-    const beams = [];
-    const beamCount = 6;
+      // Beams parameters
+      const beams = [];
+      const beamCount = 6;
 
-    for (let i = 0; i < beamCount; i++) {
-      beams.push({
-        x: Math.random() * width,
-        y: Math.random() * height,
-        length: Math.random() * 300 + 200,
-        angle: Math.random() * Math.PI * 2,
-        speed: Math.random() * 0.4 + 0.1,
-        width: Math.random() * 1.5 + 0.5,
-        opacity: Math.random() * 0.2 + 0.05,
-      });
-    }
-
-    const draw = () => {
-      // Clear with very slight transparency to leave a trail
-      ctx.clearRect(0, 0, width, height);
-
-      // Determine colors based on active theme
-      const isDark = document.documentElement.classList.contains("dark");
-      const isUsc = document.documentElement.classList.contains("color-theme-usc");
-      
-      let primaryColor = "34, 197, 94"; // Tailwind green-500
-      let secondaryColor = "234, 179, 8"; // Tailwind yellow-500
-
-      if (!isUsc) {
-        primaryColor = "59, 130, 246"; // Tailwind blue-500
-        secondaryColor = "56, 189, 248"; // Tailwind sky-400
+      for (let i = 0; i < beamCount; i++) {
+        beams.push({
+          x: Math.random() * width,
+          y: Math.random() * height,
+          length: Math.random() * 300 + 200,
+          angle: Math.random() * Math.PI * 2,
+          speed: Math.random() * 0.4 + 0.1,
+          width: Math.random() * 1.5 + 0.5,
+          opacity: Math.random() * 0.2 + 0.05,
+        });
       }
 
-      beams.forEach((beam) => {
-        // Move beam
-        beam.x += Math.cos(beam.angle) * beam.speed;
-        beam.y += Math.sin(beam.angle) * beam.speed;
+      const draw = () => {
+        try {
+          ctx.clearRect(0, 0, width, height);
 
-        // Wrap around boundaries
-        if (beam.x < -beam.length) beam.x = width + beam.length;
-        if (beam.x > width + beam.length) beam.x = -beam.length;
-        if (beam.y < -beam.length) beam.y = height + beam.length;
-        if (beam.y > height + beam.length) beam.y = -beam.length;
+          const isDark = document.documentElement.classList.contains("dark");
+          const isUsc = document.documentElement.classList.contains("color-theme-usc");
+          
+          let primaryColor = "34, 197, 94";
+          let secondaryColor = "234, 179, 8";
 
-        // Draw beam line
-        const grad = ctx.createLinearGradient(
-          beam.x,
-          beam.y,
-          beam.x + Math.cos(beam.angle) * beam.length,
-          beam.y + Math.sin(beam.angle) * beam.length
-        );
+          if (!isUsc) {
+            primaryColor = "59, 130, 246";
+            secondaryColor = "56, 189, 248";
+          }
 
-        grad.addColorStop(0, `rgba(${primaryColor}, 0)`);
-        grad.addColorStop(0.5, `rgba(${secondaryColor}, ${beam.opacity})`);
-        grad.addColorStop(1, `rgba(${primaryColor}, 0)`);
+          beams.forEach((beam) => {
+            beam.x += Math.cos(beam.angle) * beam.speed;
+            beam.y += Math.sin(beam.angle) * beam.speed;
 
-        ctx.strokeStyle = grad;
-        ctx.lineWidth = beam.width;
-        ctx.beginPath();
-        ctx.moveTo(beam.x, beam.y);
-        ctx.lineTo(
-          beam.x + Math.cos(beam.angle) * beam.length,
-          beam.y + Math.sin(beam.angle) * beam.length
-        );
-        ctx.stroke();
-      });
+            if (beam.x < -beam.length) beam.x = width + beam.length;
+            if (beam.x > width + beam.length) beam.x = -beam.length;
+            if (beam.y < -beam.length) beam.y = height + beam.length;
+            if (beam.y > height + beam.length) beam.y = -beam.length;
 
-      animationFrameId = requestAnimationFrame(draw);
-    };
+            const grad = ctx.createLinearGradient(
+              beam.x,
+              beam.y,
+              beam.x + Math.cos(beam.angle) * beam.length,
+              beam.y + Math.sin(beam.angle) * beam.length
+            );
 
-    draw();
+            grad.addColorStop(0, `rgba(${primaryColor}, 0)`);
+            grad.addColorStop(0.5, `rgba(${secondaryColor}, ${beam.opacity})`);
+            grad.addColorStop(1, `rgba(${primaryColor}, 0)`);
 
-    return () => {
-      window.removeEventListener("resize", handleResize);
-      cancelAnimationFrame(animationFrameId);
-    };
+            ctx.strokeStyle = grad;
+            ctx.lineWidth = beam.width;
+            ctx.beginPath();
+            ctx.moveTo(beam.x, beam.y);
+            ctx.lineTo(
+              beam.x + Math.cos(beam.angle) * beam.length,
+              beam.y + Math.sin(beam.angle) * beam.length
+            );
+            ctx.stroke();
+          });
+
+          animationFrameId = requestAnimationFrame(draw);
+        } catch (err) {}
+      };
+
+      draw();
+
+      return () => {
+        window.removeEventListener("resize", handleResize);
+        if (animationFrameId) cancelAnimationFrame(animationFrameId);
+      };
+    } catch (e) {}
   }, []);
 
   return (

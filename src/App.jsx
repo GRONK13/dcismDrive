@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import axios from 'axios';
+import { safeGetStorage, safeSetStorage } from './utils/storageHelpers';
 
 axios.defaults.withCredentials = true;
 
@@ -56,7 +57,7 @@ export default function App() {
 
   const [starredItems, setStarredItems] = useState(() => {
     try {
-      return JSON.parse(localStorage.getItem('dcism_starred') || '[]');
+      return JSON.parse(safeGetStorage('dcism_starred', '[]'));
     } catch (e) {
       return [];
     }
@@ -70,17 +71,23 @@ export default function App() {
 
   // Custom toast & confirm hooks
   const toast = useToast();
+  const [isStorageLoading, setIsStorageLoading] = useState(false);
+
   const confirm = useConfirm();
 
   // Fetch Storage space details
   const fetchStorageUsage = useCallback(async () => {
+    if (!connectionStatus.isConnected) return;
+    setIsStorageLoading(true);
     try {
       const res = await axios.get('/api/storage/usage');
       setStorageData(res.data);
     } catch (err) {
-      console.error('[Storage Usage Fetch Error]:', err.message);
+      // Ignore background errors when unauthenticated or disconnecting
+    } finally {
+      setIsStorageLoading(false);
     }
-  }, []);
+  }, [connectionStatus.isConnected]);
 
   const fetchRootFolders = useCallback(async (homeDir) => {
     if (!homeDir) return;
@@ -139,13 +146,19 @@ export default function App() {
     setUserHomePath(initialPath);
     setConnectionStatus({
       isConnected: true,
-      sessionConfig: { username: credentials.username, host: 'data.dcism.org' }
+      userHomePath: initialPath,
+      sessionConfig: { username: credentials.username, host: res.data.mockMode ? 'data.dcism.org (Local Dev)' : 'data.dcism.org' },
+      mockMode: !!res.data.mockMode
     });
-    await loadDirectory(initialPath);
-    await fetchRootFolders(initialPath);
-    await fetchStorageUsage();
+
+    try {
+      await loadDirectory(initialPath);
+      fetchRootFolders(initialPath);
+      axios.get('/api/storage/usage').then(r => setStorageData(r.data)).catch(() => {});
+    } catch (e) {}
+
     return res.data;
-  }, [loadDirectory, fetchRootFolders, fetchStorageUsage]);
+  }, [loadDirectory, fetchRootFolders]);
 
   const checkStatus = useCallback(async () => {
     try {
@@ -168,16 +181,19 @@ export default function App() {
     checkStatus();
   }, [checkStatus]);
 
-  // Sync directory folder lists when switching tabs
+  // Sync directory folder lists when switching tabs (prevents flashing & infinite re-render loops)
   useEffect(() => {
     if (!connectionStatus.isConnected || !userHomePath) return;
 
     if (activeNav === 'trash') {
       loadDirectory(`${userHomePath}/.trash`);
-    } else {
-      loadDirectory(currentPath || userHomePath);
+    } else if (activeNav === 'drive') {
+      // If current path is in trash, navigate back to userHomePath
+      if (!currentPath || currentPath.endsWith('/.trash')) {
+        loadDirectory(userHomePath);
+      }
     }
-  }, [activeNav, userHomePath, connectionStatus.isConnected, currentPath, loadDirectory]);
+  }, [activeNav, userHomePath, connectionStatus.isConnected]);
 
   // Global keyboard shortcuts
   useEffect(() => {
@@ -631,6 +647,7 @@ export default function App() {
           onTriggerFileUpload={() => fileInputRef.current?.click()}
           connectionStatus={connectionStatus}
           storageData={storageData}
+          isStorageLoading={isStorageLoading}
           rootFolders={rootFolders}
           currentPath={currentPath}
           mobileOpen={mobileOpen}

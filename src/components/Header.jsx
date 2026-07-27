@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, forwardRef, useImperativeHandle } from 'react';
+import { safeGetStorage, safeSetStorage } from '../utils/storageHelpers';
 import {
   Cloud,
   Search,
@@ -11,7 +12,8 @@ import {
   Palette,
   Sun,
   Moon,
-  Check
+  Check,
+  SlidersHorizontal
 } from 'lucide-react';
 
 const Header = forwardRef(function Header({
@@ -25,19 +27,22 @@ const Header = forwardRef(function Header({
   onRefresh,
   onToggleMobileMenu
 }, ref) {
-  // Theme & Mode states initialized from localStorage (matching lost-n-found.dcism.org)
+  // Theme & Mode states initialized from localStorage safely
   const [colorTheme, setColorTheme] = useState(() => {
-    return localStorage.getItem('dcism_color_theme') || 'usc';
+    return safeGetStorage('dcism_color_theme', 'usc');
   });
 
   const [isDarkMode, setIsDarkMode] = useState(() => {
-    const savedMode = localStorage.getItem('dcism_mode');
+    const savedMode = safeGetStorage('dcism_mode');
     if (savedMode !== null) return savedMode === 'dark';
     return true; // Default dark mode
   });
 
   const [showThemeMenu, setShowThemeMenu] = useState(false);
   const themeMenuRef = useRef(null);
+
+  const [showQuickSettings, setShowQuickSettings] = useState(false);
+  const quickSettingsRef = useRef(null);
 
   const searchInputRef = useRef(null);
   useImperativeHandle(ref, () => ({
@@ -53,27 +58,34 @@ const Header = forwardRef(function Header({
     // Mode
     if (isDarkMode) {
       root.classList.add('dark');
-      localStorage.setItem('dcism_mode', 'dark');
+      safeSetStorage('dcism_mode', 'dark');
     } else {
       root.classList.remove('dark');
-      localStorage.setItem('dcism_mode', 'light');
+      safeSetStorage('dcism_mode', 'light');
     }
 
     // Color Theme
     root.classList.remove('color-theme-usc', 'color-theme-dcism');
     root.classList.add(`color-theme-${colorTheme}`);
-    localStorage.setItem('dcism_color_theme', colorTheme);
+    safeSetStorage('dcism_color_theme', colorTheme);
   }, [colorTheme, isDarkMode]);
 
-  // Click outside to close theme menu
+  // Click outside to close menus
   useEffect(() => {
     function handleClickOutside(e) {
       if (themeMenuRef.current && !themeMenuRef.current.contains(e.target)) {
         setShowThemeMenu(false);
       }
+      if (quickSettingsRef.current && !quickSettingsRef.current.contains(e.target)) {
+        setShowQuickSettings(false);
+      }
     }
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('touchstart', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('touchstart', handleClickOutside);
+    };
   }, []);
 
   const isMac = typeof window !== 'undefined' && navigator.platform.toUpperCase().indexOf('MAC') >= 0;
@@ -151,69 +163,205 @@ const Header = forwardRef(function Header({
         </div>
 
         {/* Right Controls */}
-        <div className="flex items-center gap-2 md:gap-3">
-          {/* Color Theme Selector (matching lost-n-found.dcism.org) */}
-          <div className="relative" ref={themeMenuRef}>
+        <div className="flex items-center gap-1.5 md:gap-3">
+          {/* Mobile Overflow Quick-Actions Menu */}
+          <div className="relative sm:hidden" ref={quickSettingsRef}>
             <button
-              onClick={() => setShowThemeMenu(!showThemeMenu)}
-              title="Choose Color Theme"
+              onClick={(e) => {
+                e.stopPropagation();
+                setShowQuickSettings((prev) => !prev);
+              }}
               className="p-2 text-muted-foreground hover:text-foreground bg-card hover:bg-muted border border-border rounded-xl transition cursor-pointer"
+              title="Mobile Quick Actions"
             >
-              <Palette className="w-4 h-4 text-primary" />
+              <SlidersHorizontal className="w-4 h-4 text-primary" />
             </button>
 
-            {showThemeMenu && (
-              <div className="absolute right-0 top-12 z-50 w-52 glass-modal border border-border rounded-2xl shadow-2xl p-2 animate-in fade-in zoom-in-95 space-y-1">
-                <div className="px-2 py-1 text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
-                  Select Theme Palette
+            {showQuickSettings && (
+              <div className="absolute right-0 top-12 z-50 w-56 glass-modal border border-border rounded-2xl shadow-2xl p-2 animate-in fade-in zoom-in-95 space-y-2 bg-card">
+                <div className="px-2 py-1 text-[10px] font-bold text-muted-foreground uppercase tracking-wider border-b border-border/50">
+                  Quick Settings
                 </div>
-                <button
-                  onClick={() => {
-                    setColorTheme('usc');
-                    setShowThemeMenu(false);
-                  }}
-                  className={`w-full flex items-center justify-between px-3 py-2 text-xs font-semibold rounded-xl transition cursor-pointer ${
-                    colorTheme === 'usc'
-                      ? 'bg-emerald-500/15 text-emerald-500 border border-emerald-500/30'
-                      : 'text-foreground hover:bg-muted'
-                  }`}
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="w-3 h-3 rounded-full bg-emerald-500 border border-amber-400" />
-                    <span>USC (Green & Gold)</span>
+
+                {/* Theme Toggle */}
+                <div className="flex items-center justify-between px-2 py-1">
+                  <span className="text-xs font-semibold text-foreground">Theme Palette</span>
+                  <div className="flex items-center gap-1 bg-muted p-1 rounded-lg">
+                    <button
+                      onClick={() => setColorTheme('usc')}
+                      className={`px-2 py-0.5 text-[10px] font-bold rounded cursor-pointer ${colorTheme === 'usc' ? 'bg-emerald-500 text-white' : 'text-muted-foreground'}`}
+                    >
+                      USC
+                    </button>
+                    <button
+                      onClick={() => setColorTheme('dcism')}
+                      className={`px-2 py-0.5 text-[10px] font-bold rounded cursor-pointer ${colorTheme === 'dcism' ? 'bg-blue-500 text-white' : 'text-muted-foreground'}`}
+                    >
+                      DCISM
+                    </button>
                   </div>
-                  {colorTheme === 'usc' && <Check className="w-3.5 h-3.5 text-emerald-500" />}
+                </div>
+
+                {/* Mode Toggle */}
+                <button
+                  onClick={() => setIsDarkMode(!isDarkMode)}
+                  className="w-full flex items-center justify-between px-3 py-2 text-xs font-semibold rounded-xl text-foreground hover:bg-muted transition cursor-pointer"
+                >
+                  <span>Appearance</span>
+                  <div className="flex items-center gap-1 text-muted-foreground">
+                    {isDarkMode ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5 text-indigo-600" />}
+                    <span>{isDarkMode ? 'Dark' : 'Light'}</span>
+                  </div>
                 </button>
 
+                {/* View Mode */}
+                <div className="flex items-center justify-between px-3 py-2 text-xs font-semibold rounded-xl text-foreground hover:bg-muted transition">
+                  <span>View Layout</span>
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={() => setViewMode('grid')}
+                      className={`p-1 rounded cursor-pointer ${viewMode === 'grid' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'}`}
+                    >
+                      <LayoutGrid className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => setViewMode('list')}
+                      className={`p-1 rounded cursor-pointer ${viewMode === 'list' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'}`}
+                    >
+                      <List className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Refresh */}
                 <button
                   onClick={() => {
-                    setColorTheme('dcism');
-                    setShowThemeMenu(false);
+                    setShowQuickSettings(false);
+                    onRefresh();
                   }}
-                  className={`w-full flex items-center justify-between px-3 py-2 text-xs font-semibold rounded-xl transition cursor-pointer ${
-                    colorTheme === 'dcism'
-                      ? 'bg-blue-500/15 text-blue-500 border border-blue-500/30'
-                      : 'text-foreground hover:bg-muted'
-                  }`}
+                  className="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-foreground hover:bg-muted rounded-xl transition cursor-pointer"
                 >
-                  <div className="flex items-center gap-2">
-                    <span className="w-3 h-3 rounded-full bg-blue-500 border border-sky-400" />
-                    <span>DCISM (Blue & Sky)</span>
-                  </div>
-                  {colorTheme === 'dcism' && <Check className="w-3.5 h-3.5 text-blue-500" />}
+                  <FolderSync className="w-3.5 h-3.5 text-primary" />
+                  <span>Refresh Directory</span>
                 </button>
+
+                {/* Disconnect / Sign Out */}
+                {connectionStatus?.isConnected && (
+                  <button
+                    onClick={() => {
+                      setShowQuickSettings(false);
+                      onDisconnect();
+                    }}
+                    className="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-red-400 hover:bg-red-500/10 rounded-xl transition cursor-pointer border-t border-border/50"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Sign Out</span>
+                  </button>
+                )}
               </div>
             )}
           </div>
 
-          {/* Light / Dark Mode Toggle Button (matching lost-n-found.dcism.org) */}
-          <button
-            onClick={() => setIsDarkMode(!isDarkMode)}
-            title={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-            className="p-2 text-muted-foreground hover:text-foreground bg-card hover:bg-muted border border-border rounded-xl transition cursor-pointer"
-          >
-            {isDarkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-indigo-600" />}
-          </button>
+          {/* Desktop Controls (hidden on small mobile) */}
+          <div className="hidden sm:flex items-center gap-2 md:gap-3">
+            {/* Color Theme Selector */}
+            <div className="relative" ref={themeMenuRef}>
+              <button
+                onClick={() => setShowThemeMenu(!showThemeMenu)}
+                title="Choose Color Theme"
+                className="p-2 text-muted-foreground hover:text-foreground bg-card hover:bg-muted border border-border rounded-xl transition cursor-pointer"
+              >
+                <Palette className="w-4 h-4 text-primary" />
+              </button>
+
+              {showThemeMenu && (
+                <div className="absolute right-0 top-12 z-50 w-52 glass-modal border border-border rounded-2xl shadow-2xl p-2 animate-in fade-in zoom-in-95 space-y-1">
+                  <div className="px-2 py-1 text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
+                    Select Theme Palette
+                  </div>
+                  <button
+                    onClick={() => {
+                      setColorTheme('usc');
+                      setShowThemeMenu(false);
+                    }}
+                    className={`w-full flex items-center justify-between px-3 py-2 text-xs font-semibold rounded-xl transition cursor-pointer ${
+                      colorTheme === 'usc'
+                        ? 'bg-emerald-500/15 text-emerald-500 border border-emerald-500/30'
+                        : 'text-foreground hover:bg-muted'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className="w-3 h-3 rounded-full bg-emerald-500 border border-amber-400" />
+                      <span>USC (Green & Gold)</span>
+                    </div>
+                    {colorTheme === 'usc' && <Check className="w-3.5 h-3.5 text-emerald-500" />}
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      setColorTheme('dcism');
+                      setShowThemeMenu(false);
+                    }}
+                    className={`w-full flex items-center justify-between px-3 py-2 text-xs font-semibold rounded-xl transition cursor-pointer ${
+                      colorTheme === 'dcism'
+                        ? 'bg-blue-500/15 text-blue-500 border border-blue-500/30'
+                        : 'text-foreground hover:bg-muted'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className="w-3 h-3 rounded-full bg-blue-500 border border-sky-400" />
+                      <span>DCISM (Blue & Sky)</span>
+                    </div>
+                    {colorTheme === 'dcism' && <Check className="w-3.5 h-3.5 text-blue-500" />}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Light / Dark Mode Toggle Button */}
+            <button
+              onClick={() => setIsDarkMode(!isDarkMode)}
+              title={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              className="p-2 text-muted-foreground hover:text-foreground bg-card hover:bg-muted border border-border rounded-xl transition cursor-pointer"
+            >
+              {isDarkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-indigo-600" />}
+            </button>
+
+            {/* Refresh Button */}
+            <button
+              onClick={onRefresh}
+              title="Refresh Directory"
+              className="p-2 text-muted-foreground hover:text-foreground bg-card hover:bg-muted border border-border rounded-xl transition cursor-pointer"
+            >
+              <FolderSync className="w-4 h-4" />
+            </button>
+
+            {/* Layout View Switcher */}
+            <div className="flex items-center p-1 bg-card border border-border rounded-xl">
+              <button
+                onClick={() => setViewMode('grid')}
+                title="Grid View"
+                className={`p-1.5 rounded-lg transition ${
+                  viewMode === 'grid'
+                    ? 'bg-primary text-primary-foreground shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <LayoutGrid className="w-4 h-4" />
+              </button>
+              <button
+                onClick={() => setViewMode('list')}
+                title="List View"
+                className={`p-1.5 rounded-lg transition ${
+                  viewMode === 'list'
+                    ? 'bg-primary text-primary-foreground shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <List className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
 
           {/* Connection Status Pill */}
           {connectionStatus?.isConnected ? (
@@ -227,7 +375,7 @@ const Header = forwardRef(function Header({
               <button
                 onClick={onDisconnect}
                 title="Sign Out"
-                className="ml-1 p-1 hover:bg-muted text-muted-foreground hover:text-red-400 rounded-full transition"
+                className="hidden sm:block ml-1 p-1 hover:bg-muted text-muted-foreground hover:text-red-400 rounded-full transition"
               >
                 <LogOut className="w-3.5 h-3.5" />
               </button>
@@ -241,41 +389,6 @@ const Header = forwardRef(function Header({
               <span className="hidden sm:inline">Connect SFTP</span>
             </button>
           )}
-
-          {/* Refresh Button */}
-          <button
-            onClick={onRefresh}
-            title="Refresh Directory"
-            className="p-2 text-muted-foreground hover:text-foreground bg-card hover:bg-muted border border-border rounded-xl transition cursor-pointer"
-          >
-            <FolderSync className="w-4 h-4" />
-          </button>
-
-          {/* Layout View Switcher */}
-          <div className="hidden sm:flex items-center p-1 bg-card border border-border rounded-xl">
-            <button
-              onClick={() => setViewMode('grid')}
-              title="Grid View"
-              className={`p-1.5 rounded-lg transition ${
-                viewMode === 'grid'
-                  ? 'bg-primary text-primary-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <LayoutGrid className="w-4 h-4" />
-            </button>
-            <button
-              onClick={() => setViewMode('list')}
-              title="List View"
-              className={`p-1.5 rounded-lg transition ${
-                viewMode === 'list'
-                  ? 'bg-primary text-primary-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <List className="w-4 h-4" />
-            </button>
-          </div>
         </div>
       </div>
 

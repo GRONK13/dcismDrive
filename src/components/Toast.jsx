@@ -33,6 +33,7 @@ export function ToastProvider({ children }) {
     success: (msg) => addToast(msg, 'success'),
     error: (msg) => addToast(msg, 'error', 6000),
     info: (msg) => addToast(msg, 'info'),
+    warn: (msg) => addToast(msg, 'warn', 5000),
   }), [addToast]);
 
   return (
@@ -47,12 +48,14 @@ const icons = {
   success: <CheckCircle2 className="w-4 h-4 text-emerald-400" />,
   error: <AlertCircle className="w-4 h-4 text-red-400" />,
   info: <Info className="w-4 h-4 text-primary" />,
+  warn: <AlertCircle className="w-4 h-4 text-amber-400" />,
 };
 
 const borderColors = {
   success: 'border-emerald-500/30',
   error: 'border-red-500/30',
   info: 'border-primary/30',
+  warn: 'border-amber-500/30',
 };
 
 function ToastContainer({ toasts, onRemove }) {

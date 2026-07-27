@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { safeGetStorage, safeSetStorage } from '../utils/storageHelpers';
+import { formatAuthError } from '../utils/fileHelpers';
 import { Cloud, Lock, User, ShieldCheck, ArrowRight, HardDrive, Upload, FileCode, CheckCircle2, Moon, Sun, Palette } from 'lucide-react';
 import { motion } from 'framer-motion';
 
@@ -8,22 +10,22 @@ export default function LandingPage({ onLogin }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  // Read theme from localStorage
+  // Read theme from localStorage safely
   const [isDarkMode, setIsDarkMode] = useState(() => {
-    const saved = localStorage.getItem('dcism_mode');
+    const saved = safeGetStorage('dcism_mode');
     if (saved !== null) return saved === 'dark';
     return true;
   });
-  const [colorTheme, setColorTheme] = useState(() => localStorage.getItem('dcism_color_theme') || 'usc');
+  const [colorTheme, setColorTheme] = useState(() => safeGetStorage('dcism_color_theme', 'usc'));
 
   // Apply to html element
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle('dark', isDarkMode);
-    localStorage.setItem('dcism_mode', isDarkMode ? 'dark' : 'light');
+    safeSetStorage('dcism_mode', isDarkMode ? 'dark' : 'light');
     root.classList.remove('color-theme-usc', 'color-theme-dcism');
     root.classList.add(`color-theme-${colorTheme}`);
-    localStorage.setItem('dcism_color_theme', colorTheme);
+    safeSetStorage('dcism_color_theme', colorTheme);
   }, [colorTheme, isDarkMode]);
 
   const handleSubmit = async (e) => {
@@ -34,7 +36,7 @@ export default function LandingPage({ onLogin }) {
     try {
       await onLogin({ username: username.trim(), password });
     } catch (err) {
-      setError(err.message || 'Invalid username or password');
+      setError(formatAuthError(err.response?.data?.error || err.message));
     } finally {
       setLoading(false);
     }

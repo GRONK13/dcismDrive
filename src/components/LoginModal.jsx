@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Server, Lock, User, ShieldCheck, X } from 'lucide-react';
+import { formatAuthError } from '../utils/fileHelpers';
 
 export default function LoginModal({ isOpen, onClose, onConnect, currentConfig }) {
   const [username, setUsername] = useState(currentConfig?.username || '');
@@ -21,7 +22,7 @@ export default function LoginModal({ isOpen, onClose, onConnect, currentConfig }
       });
       onClose();
     } catch (err) {
-      setError(err.message || 'Failed to connect to SFTP server');
+      setError(formatAuthError(err.response?.data?.error || err.message));
     } finally {
       setLoading(false);
     }

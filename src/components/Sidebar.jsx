@@ -24,6 +24,7 @@ export default function Sidebar({
   onTriggerFileUpload,
   connectionStatus,
   storageData,
+  isStorageLoading = false,
   rootFolders = [],
   currentPath = '',
   mobileOpen = false,
@@ -204,7 +205,7 @@ export default function Sidebar({
       </div>
 
       {/* Storage Gauge Widget */}
-      <StorageGauge storageData={storageData} username={username} host={host} />
+      <StorageGauge storageData={storageData} username={username} host={host} isLoading={isStorageLoading} />
     </div>
   );
 
