@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import axios from 'axios';
 
+axios.defaults.withCredentials = true;
+
 import Header from './components/Header';
 import Sidebar from './components/Sidebar';
 import Breadcrumb from './components/Breadcrumb';
@@ -564,7 +566,7 @@ export default function App() {
   // If user is not logged in, display Landing Page
   if (!connectionStatus.isConnected) {
     return (
-      <div className="relative min-h-screen overflow-hidden">
+      <div className="relative min-h-screen w-full overflow-y-auto">
         <BackgroundBeams />
         <LandingPage onLogin={handleLogin} />
       </div>
@@ -592,7 +594,7 @@ export default function App() {
   };
 
   return (
-    <div className="h-screen w-screen overflow-hidden bg-background text-foreground flex flex-col font-sans selection:bg-primary selection:text-primary-foreground relative">
+    <div className="h-screen h-[100dvh] w-full overflow-hidden bg-background text-foreground flex flex-col font-sans selection:bg-primary selection:text-primary-foreground relative">
       <BackgroundBeams />
       
       <input
@@ -640,7 +642,7 @@ export default function App() {
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
-          className={`flex-1 h-full overflow-y-auto p-4 md:p-6 space-y-5 relative transition-colors duration-200 ${
+          className={`flex-1 h-full overflow-y-auto touch-pan-y p-4 md:p-6 space-y-5 relative transition-colors duration-200 ${
             isDraggingOver ? 'dropzone-active ring-2 ring-primary/50' : ''
           }`}
         >

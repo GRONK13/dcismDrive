@@ -7,7 +7,8 @@ const require = createRequire(import.meta.url);
 const archiver = require('archiver');
 
 class SFTPManager {
-  constructor() {
+  constructor(sessionId = 'default') {
+    this.sessionId = sessionId;
     this.client = null;
     this.sessionConfig = null;
     this.isConnected = false;
@@ -39,8 +40,9 @@ class SFTPManager {
       const maxIdle = 5 * 60 * 1000; // 5 minutes
       
       if (idleTime > maxIdle) {
-        console.log(`[SFTP Manager] Idle connection closed automatically after ${Math.round(idleTime / 1000)}s of inactivity.`);
+        console.log(`[SFTP Manager Session: ${this.sessionId}] Idle connection closed automatically after ${Math.round(idleTime / 1000)}s of inactivity.`);
         await this.disconnect();
+        removeSFTPManager(this.sessionId);
       }
     }, 30000);
   }
@@ -578,4 +580,26 @@ class SFTPManager {
   }
 }
 
-export const sftpManager = new SFTPManager();
+const sftpSessions = new Map();
+
+export function getSFTPManager(sessionId) {
+  if (!sessionId) {
+    return new SFTPManager('anonymous');
+  }
+  if (!sftpSessions.has(sessionId)) {
+    sftpSessions.set(sessionId, new SFTPManager(sessionId));
+  }
+  return sftpSessions.get(sessionId);
+}
+
+export function removeSFTPManager(sessionId) {
+  if (sessionId && sftpSessions.has(sessionId)) {
+    const manager = sftpSessions.get(sessionId);
+    try {
+      manager.disconnect();
+    } catch (e) {}
+    sftpSessions.delete(sessionId);
+  }
+}
+
+export const sftpManager = getSFTPManager('default');
