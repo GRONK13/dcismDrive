@@ -119,7 +119,7 @@ class SFTPManager {
         this.client = new SftpClient();
         
         let reqHost = config.host || process.env.DEFAULT_SFTP_HOST || 'data.dcism.org';
-        if (process.env.NODE_ENV !== 'production' && reqHost === 'data.dcism.org') {
+        if (process.env.NODE_ENV === 'development' && reqHost === 'data.dcism.org') {
           reqHost = '127.0.0.1';
         }
 
@@ -183,9 +183,16 @@ class SFTPManager {
           try {
             console.log('[SFTP Service] Direct connection to data.dcism.org timed out. Attempting active SSH Tunnel on 127.0.0.1:22074...');
             const tunnelOptions = {
-              ...sftpOptions,
               host: '127.0.0.1',
-              port: parseInt(process.env.DEFAULT_SFTP_PORT || 22074)
+              port: parseInt(process.env.DEFAULT_SFTP_PORT || 22074),
+              username: config.username || process.env.DEFAULT_SFTP_USER || '',
+              password: config.password || process.env.DEFAULT_SFTP_PASS || '',
+              readyTimeout: 15000,
+              retries: 1,
+              algorithms: {
+                serverHostKey: ['ssh-rsa', 'rsa-sha2-256', 'rsa-sha2-512', 'ecdsa-sha2-nistp256', 'ecdsa-sha2-nistp384', 'ssh-ed25519'],
+                cipher: ['aes128-ctr', 'aes192-ctr', 'aes256-ctr', 'aes128-gcm', 'aes256-gcm', 'aes128-cbc', 'aes256-cbc', '3des-cbc']
+              }
             };
             if (this.client) {
               try { await this.client.end(); } catch (e) {}
